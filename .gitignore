@@ -1,0 +1,25 @@
+# Runtime output and personal data — never committed
+logs/*
+!logs/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+alerts.jsonl
+# GeoIP databases (licensed data, operator-provided)
+*.mmdb
+*.mmdb.gz
+# Private key material (ADR-004)
+*.key
+*.pem
+*.p12
+*.pfx
+*_ed25519
+*_ecdsa
+*_rsa
+*.age
+pki/private/
+pki/**/private/
+# Python / tooling
+__pycache__/
+*.pyc
+.pytest_cache/

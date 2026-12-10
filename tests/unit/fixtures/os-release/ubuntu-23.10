@@ -1,0 +1,4 @@
+PRETTY_NAME="Ubuntu 23.10"
+ID=ubuntu
+ID_LIKE=debian
+VERSION_ID="23.10"

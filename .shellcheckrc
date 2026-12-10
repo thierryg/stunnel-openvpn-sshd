@@ -1,0 +1,4 @@
+# Sourced paths are relative to the repository root
+source-path=SCRIPTDIR
+source-path=SCRIPTDIR/..
+external-sources=true

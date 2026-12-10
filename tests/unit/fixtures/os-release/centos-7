@@ -1,0 +1,4 @@
+PRETTY_NAME="CentOS Linux 7 (Core)"
+ID="centos"
+ID_LIKE="rhel fedora"
+VERSION_ID="7"
