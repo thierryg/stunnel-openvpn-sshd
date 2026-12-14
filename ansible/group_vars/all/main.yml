@@ -1,0 +1,54 @@
+---
+# group_vars/all/main.yml — deployment-wide settings (no secrets; see vault.yml.example).
+
+# Framework source: a pinned tag or commit, never a moving branch in production.
+svs_install_method: git          # git | copy (copy = from the controller checkout, used by tests)
+svs_git_repo: "git@github.com:thierryg/stunnel-openvpn-sshd.git"
+svs_version: "v0.1.0"
+
+# Modules applied by site.yml / server.yml, in this order.
+svs_vpn_type: openvpn            # openvpn | wireguard | none
+svs_modules:
+  - certificates
+  - firewall
+  - stunnel
+  - openvpn
+  - openssh
+  - users
+  - security
+  - accesstrail
+
+# Changes are refused unless the operator confirms explicitly (after a --check --diff review):
+#   ansible-playbook playbooks/site.yml --check --diff
+#   ansible-playbook playbooks/site.yml -e svs_apply=true
+svs_apply: false
+# SSH and firewall changes can cut administrative access: they additionally need
+#   -e svs_confirm_critical=true
+svs_confirm_critical: false
+
+# Site configuration written to /etc/stunnel-vpn-ssh/<file> (KEY=value, validated).
+svs_defaults_config:
+  VPN_TYPE: "{{ svs_vpn_type }}"
+  FIREWALL_PROFILE: standard
+svs_stunnel_config: {}
+svs_openvpn_config: {}
+svs_wireguard_config: {}
+svs_ssh_config: {}
+svs_firewall_config: {}
+svs_users_config: {}
+svs_pki_config:
+  PKI_ORG: "Example Org"
+svs_accesstrail_config:
+  ACCESS_RETENTION_DAYS: 180
+
+# Identities managed on the PKI host (users.yml / users role).
+#   state: present | revoked
+svs_identities: []
+#  - name: alice
+#    vpn: openvpn
+#    state: present
+#    csr_file: files/csr/alice.csr          # recommended: key generated on the client
+#    ssh_pubkey_file: files/ssh/alice.pub
+#    principals: alice
+#    validity: "+8h"
+#    client_host: laptop-01

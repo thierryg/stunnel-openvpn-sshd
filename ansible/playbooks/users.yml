@@ -1,0 +1,9 @@
+---
+# playbooks/users.yml — identities (svs_identities) on the PKI host, accounts on servers
+# Example: ansible-playbook playbooks/users.yml -e svs_apply=true -e @identities.yml
+- name: Identities and accounts
+  hosts: pki:vpn_servers
+  become: true
+  roles:
+    - role: common
+    - role: users

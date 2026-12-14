@@ -1,0 +1,10 @@
+---
+# roles/users/defaults/main.yml
+# Site configuration written to /etc/stunnel-vpn-ssh/users.conf (KEY=value; see config/users.conf in the framework)
+svs_users_config: {}
+# Identities are managed on hosts of the "pki" group
+svs_identities: []
+svs_pki_group: pki
+# Fetch issued certificates (and server-generated keys) to the controller
+svs_fetch_bundles: false
+svs_bundle_dir: "{{ playbook_dir }}/../bundles"

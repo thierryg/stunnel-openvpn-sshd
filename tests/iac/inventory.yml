@@ -1,0 +1,14 @@
+---
+# tests/iac/inventory.yml — the test container itself (connection local), in every group.
+all:
+  hosts:
+    localhost:
+      ansible_connection: local
+      ansible_python_interpreter: /usr/bin/python3
+  children:
+    pki:
+      hosts:
+        localhost:
+    vpn_servers:
+      hosts:
+        localhost:

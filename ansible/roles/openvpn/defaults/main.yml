@@ -1,0 +1,4 @@
+---
+# roles/openvpn/defaults/main.yml
+# Site configuration written to /etc/stunnel-vpn-ssh/vpn.conf (KEY=value; see config/vpn.conf in the framework)
+svs_openvpn_config: {}

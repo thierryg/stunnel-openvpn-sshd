@@ -48,6 +48,8 @@ detect() { SVS_OS_RELEASE="$F/$1" os_detect; echo "$OS_FAMILY $OS_PKG_MGR $OS_SU
     SVS_OS_RELEASE="$F/rhel-9" os_detect
     SVS_INIT=systemd run svc_unit_name sshd; [ "$output" = sshd ]
     SVS_INIT=systemd run svc_unit_name openvpn-server svs; [ "$output" = openvpn-server@svs ]
+    SVS_INIT=sysv run svc_unit_name openvpn-server; [ "$output" = openvpn-svs ]
+    SVS_INIT=sysv run svc_unit_name stunnel; [ "$output" = stunnel-svs ]
 }
 @test "unsupported init systems are refused for service actions" {
     SVS_INIT=s6 run svc_start foo

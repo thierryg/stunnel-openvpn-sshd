@@ -46,19 +46,63 @@ server:  stunnel server (:443) ──TCP──▶ tcp2udp (127.0.0.1:51822/tcp �
 
 ### Supply chain
 
-The adapter is not packaged by any supported distribution. The framework
-builds it from the crate published by Mullvad at a **pinned version** with
-`cargo install --locked`, records the resulting binary hashes in
-`$SVS_STATE/adapters.sha256`, and refuses to start an adapter whose hash
-changed. The build step needs network access to crates.io and is an explicit,
-separately confirmed operation.
+The adapter is not packaged by any supported distribution. It must be built
+from source at a **pinned version/commit** with `cargo install --locked`; the
+resulting binary hashes are recorded in `$SVS_STATE/adapters.sha256` and an
+adapter whose hash changed is refused. The build needs network access and is an
+explicit, separately confirmed operation.
 
-> **Verification required:** exact crate feature flags needed to build the
-> `udp2tcp`/`tcp2udp` binaries and their command-line options for the pinned
-> version. The build could not be executed during Phase 1 (network fetch of
-> third-party code not authorised in the development environment).
-> Until verified by `tests/integration/test_wireguard_over_stunnel.sh`,
-> the module refuses to enable Architecture B.
+> **Correction (2026-12-14, build test performed with the owner's authorization).**
+> The crate published on crates.io under the name **`udp-over-tcp` is not
+> Mullvad's tool**: version 0.1.10 is Jon Gjengset's `jonhoo/udp-over-tcp`
+> (MIT/Apache-2.0, single `udp-over-tcp` binary). It built cleanly
+> (`cargo install --locked`, Rust toolchain from Debian 13; binary SHA-256
+> `c8d649a5…e2495b9`), but its design bonds **one fixed pair of peers** over a
+> single TCP connection (`--tcp-listen`/`--tcp-connect`, symmetric
+> `--udp-bind`/`--udp-sendto`). A WireGuard *server* with several clients needs
+> one UDP socket per accepted TCP connection — which is what Mullvad's
+> `tcp2udp` provides. The jonhoo tool is therefore **not suitable** for
+> Architecture B on the server side; it was not executed.
+>
+> Mullvad's implementation (`udp2tcp` / `tcp2udp`) has to be built from its
+> source repository at a pinned tag or commit (not from crates.io).
+
+### Mullvad build and end-to-end validation (2026-12-14, authorized by the owner)
+
+| Item | Value |
+|---|---|
+| Source | `https://github.com/mullvad/udp-over-tcp`, tag `v0.5.0`, commit `8a85dea7df36b969aeeb4f11a92c6c0eeed04c7f` (MIT OR Apache-2.0) |
+| Toolchain | `rust:1-slim-trixie` (digest pinned in the manifest), rustc 1.100.1 — v0.5.0 needs rustc ≥ 1.87, Debian 13's 1.85 is too old |
+| Build | `cargo build --release --locked --bins --features clap,env_logger` — the optional `statsd` feature (`cadence` dependency) is deliberately not built |
+| `Cargo.lock` SHA-256 | `ff12a9c9…a838e14c` (checked before building) |
+| `tcp2udp` SHA-256 | `4cd52474…7623e1df34` |
+| `udp2tcp` SHA-256 | `83fe2ae1…caa9994b8e7d8` |
+| Manifest / rebuild | [`third_party/udp-over-tcp/MANIFEST`](../../third_party/udp-over-tcp/MANIFEST), [`build.sh`](../../third_party/udp-over-tcp/build.sh) (disposable container; binaries never committed) |
+
+`tcp2udp` opens **one UDP socket per accepted TCP connection**, so a single
+server instance serves many WireGuard clients — the property the jonhoo crate lacks.
+
+**End-to-end test** — [`tests/integration/wireguard-over-stunnel/run.sh`](../../tests/integration/wireguard-over-stunnel/run.sh):
+two clients and one server in separate containers on a dedicated Docker network,
+kernel WireGuard, the framework PKI, stunnel mutual TLS with CRL, and a server
+nftables policy that accepts **only TCP 443** from the network. Result: **12/12**.
+
+| Check | Result |
+|---|---|
+| ping through WireGuard → udp2tcp → stunnel (TLS 1.3) → tcp2udp → WireGuard | ok |
+| second simultaneous client | ok |
+| 4 MiB TCP transfer inside the tunnel, SHA-256 identical | ok |
+| UDP packets reaching the server from the network | **0** (all traffic on TCP/443) |
+| TLS without a client certificate | refused |
+| client certificate revoked (CRL reload) | new TLS session refused, logged "revoked"; other client unaffected |
+| `tcp2udp` stopped | tunnel down — no fallback to direct UDP |
+
+Status: **Integration tested** (containers). The mode remains **experimental and
+disabled by default** (`--allow-experimental`, and the adapters must match the
+manifest hashes): TCP-over-TCP performance under loss has not been characterized,
+and the adapter is a third-party binary outside distribution security updates.
+The first WireGuard handshake can be lost while `udp2tcp` opens the TCP/TLS
+connection; WireGuard retries after 5 s (observed in the test).
 
 ## 4. Network engineering consequences
 
@@ -72,7 +116,7 @@ separately confirmed operation.
 | **Latency** | +1 RTT TCP handshake + 1 RTT TLS 1.3 at (re)connect; jitter under loss | — |
 | **Congestion control** | two nested loops (outer TCP, inner TCP) interact badly | BBR on the outer TCP may help; measure, do not assume |
 | **Keepalive** | WireGuard `PersistentKeepalive = 25` keeps NAT and the TCP connection warm; stunnel `TIMEOUTidle` must exceed it | values aligned in templates |
-| **Reconnection** | if the TCP/TLS connection drops, `udp2tcp` opens a new one on the next datagram; WireGuard re-handshakes transparently | covered by integration test (planned) |
+| **Reconnection** | if the TCP/TLS connection drops, `udp2tcp` opens a new one on the next datagram; WireGuard re-handshakes transparently | client restart covered by the end-to-end test (revocation scenario) |
 | **NAT traversal** | only outbound TCP/443 from the client; no UDP needed | — |
 
 ## 5. Compatibility matrix
@@ -80,7 +124,7 @@ separately confirmed operation.
 | Transport                   | Works through TCP/443-only egress | Production status in this project |
 |-----------------------------|-----------------------------------|-----------------------------------|
 | A: OpenVPN TCP + stunnel     | yes                               | target production (to be integration tested) |
-| B: WireGuard + udp-over-tcp + stunnel | yes                      | experimental, disabled by default |
+| B: WireGuard + udp-over-tcp + stunnel | yes                      | experimental, disabled by default; integration tested 12/12 (containers) |
 | C: WireGuard native UDP      | no                                | target production                 |
 | D: OpenVPN native UDP        | no                                | target production                 |
 | wstunnel (not implemented)   | yes                               | documented alternative only       |

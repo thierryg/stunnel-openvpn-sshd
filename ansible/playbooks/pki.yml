@@ -1,0 +1,10 @@
+---
+# playbooks/pki.yml — X.509 CA, SSH CA (and WireGuard server key) on the PKI host
+- name: PKI host
+  hosts: pki
+  become: true
+  roles:
+    - role: common
+    - role: packages
+    - role: pki
+      when: "'certificates' in svs_modules"

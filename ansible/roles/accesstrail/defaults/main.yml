@@ -1,0 +1,7 @@
+---
+# roles/accesstrail/defaults/main.yml
+# Site configuration written to /etc/stunnel-vpn-ssh/accesstrail.conf (KEY=value; see config/accesstrail.conf in the framework)
+svs_accesstrail_config: {}
+# GeoIP: none | dbip (DB-IP Lite, CC BY 4.0 — requires accepting the licence explicitly)
+svs_accesstrail_geoip_provider: none
+svs_accesstrail_geoip_accept_license: false

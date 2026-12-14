@@ -79,8 +79,14 @@ options (details in `docs/networking/udp-encapsulation.md`):
 Chain: `wg (UDP 127.0.0.1) → udp2tcp → stunnel client (mTLS) ⇒ stunnel
 server → tcp2udp → wg (UDP 127.0.0.1:51820)`. Not packaged by distributions:
 built from source at a pinned, checksummed release. The mode stays
-**experimental and disabled by default** until the integration test in
-`tests/integration/` passes and has been reviewed.
+**experimental and disabled by default**. Mullvad v0.5.0 was built at a pinned
+commit and the end-to-end test (`tests/integration/wireguard-over-stunnel/run.sh`)
+passes 12/12 in containers; the mode stays opt-in (`--allow-experimental` plus
+adapter hashes matching `third_party/udp-over-tcp/MANIFEST`) because TCP-over-TCP
+behaviour under loss is not characterized and the adapter is outside distribution updates. Note: the crates.io crate
+named `udp-over-tcp` is a different, single-peer tool (jonhoo); Mullvad's
+adapter must be built from its own repository — see
+[udp-encapsulation.md](../networking/udp-encapsulation.md#supply-chain).
 
 ### ADR-003 — X.509 PKI implemented on `openssl ca`, two-tier
 

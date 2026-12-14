@@ -1,0 +1,4 @@
+---
+# roles/stunnel/defaults/main.yml
+# Site configuration written to /etc/stunnel-vpn-ssh/stunnel.conf (KEY=value; see config/stunnel.conf in the framework)
+svs_stunnel_config: {}

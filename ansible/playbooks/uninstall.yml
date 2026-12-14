@@ -1,0 +1,44 @@
+---
+# playbooks/uninstall.yml — journaled removal of framework modules (PKI and access database are kept as evidence)
+# Usage: ansible-playbook playbooks/uninstall.yml -e svs_uninstall_confirm=<inventory_hostname>
+- name: Uninstall framework modules
+  hosts: vpn_servers
+  become: true
+  vars:
+    svs_uninstall_modules: "{{ svs_modules | reverse | list }}"
+  tasks:
+    - name: Uninstall | Per-host confirmation
+      ansible.builtin.assert:
+        that: ansible_check_mode or (svs_uninstall_confirm | default('')) == inventory_hostname
+        fail_msg: "Destructive: re-run with -e svs_uninstall_confirm={{ inventory_hostname }} after a --check review."
+        quiet: true
+
+    - name: Uninstall | Critical modules need explicit confirmation
+      ansible.builtin.assert:
+        that: >-
+          ansible_check_mode or (svs_confirm_critical | default(false) | bool)
+          or (svs_uninstall_modules | intersect(['openssh', 'firewall']) | length == 0)
+        fail_msg: "Removing the SSH or firewall configuration needs -e svs_confirm_critical=true."
+        quiet: true
+
+    - name: Uninstall | Locate modules
+      ansible.builtin.stat:
+        path: "{{ svs_install_dir | default('/opt/stunnel-vpn-ssh') }}/modules/{{ item }}/module.sh"
+      loop: "{{ svs_uninstall_modules }}"
+      register: svs_uninstall_present
+
+    - name: Uninstall | Remove modules (reverse order)
+      ansible.builtin.command:
+        argv: >-
+          {{ [(svs_install_dir | default('/opt/stunnel-vpn-ssh')) ~ '/bin/configure.sh', '--module', item.item, '--uninstall', '--yes']
+             + (['--dry-run'] if ansible_check_mode else []) }}
+      environment: >-
+        {{ svs_environment | default({})
+           | combine({'SVS_OP_ID': 'ansible-uninstall-' ~ item.item, 'SVS_CONFIRM_CRITICAL': 'ansible-uninstall-' ~ item.item}) }}
+      check_mode: false
+      loop: "{{ svs_uninstall_present.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      register: svs_uninstall_result
+      changed_when: "(svs_uninstall_result.stdout ~ svs_uninstall_result.stderr) is search('removed file|dry-run: would')"
+      when: item.stat.exists

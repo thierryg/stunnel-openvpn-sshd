@@ -1,0 +1,5 @@
+# {{ svs_etc_dir }}/{{ svs_conf_file }} — managed by Ansible (role {{ ansible_role_name | default('common') }}).
+# Site overrides of {{ svs_install_dir }}/config/{{ svs_conf_file }}. Local edits are overwritten.
+{% for key, value in svs_conf_values | dictsort %}
+{{ key }}={{ value }}
+{% endfor %}

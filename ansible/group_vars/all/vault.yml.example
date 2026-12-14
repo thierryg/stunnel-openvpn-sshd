@@ -1,0 +1,13 @@
+---
+# group_vars/all/vault.yml.example — copy, fill and ENCRYPT:
+#   cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+#   ansible-vault encrypt group_vars/all/vault.yml        (or: ansible-vault create ...)
+#   ansible-playbook ... --ask-vault-pass                 (or --vault-password-file)
+# An unencrypted vault.yml must never be committed (CI rejects it).
+
+# Optional passphrase protecting the root CA private key (written 0400 on the PKI host,
+# passed to the framework as SVS_PKI_ROOT_PASSFILE, never on a command line).
+vault_svs_pki_root_passphrase: "CHANGE-ME"
+
+# Optional MaxMind GeoLite2 licence key (only with svs_geoip_provider: maxmind).
+vault_svs_maxmind_license_key: "CHANGE-ME"

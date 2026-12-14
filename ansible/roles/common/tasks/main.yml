@@ -1,0 +1,41 @@
+---
+- name: Common | Refuse changes without explicit confirmation
+  ansible.builtin.assert:
+    that: ansible_check_mode or (svs_apply | bool)
+    fail_msg: >-
+      Changes on {{ inventory_hostname }} need explicit confirmation. Review first with
+      --check --diff, then re-run with -e svs_apply=true.
+    quiet: true
+
+- name: Common | Configuration directory
+  ansible.builtin.file:
+    path: "{{ svs_etc_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Common | State directory (private keys, access database)
+  ansible.builtin.file:
+    path: "{{ svs_state_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Common | Install the framework
+  ansible.builtin.include_tasks: install.yml
+
+- name: Common | Site defaults
+  ansible.builtin.include_tasks: write_conf.yml
+  vars:
+    svs_conf_file: defaults.conf
+    svs_conf_values: "{{ svs_defaults_config }}"
+
+- name: Common | Host hardening module
+  ansible.builtin.include_tasks: run_module.yml
+  vars:
+    svs_module: security
+  when:
+    - svs_security_module | bool
+    - "'security' in (svs_modules | default([]))"

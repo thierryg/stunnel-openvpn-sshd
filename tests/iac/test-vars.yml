@@ -1,0 +1,20 @@
+---
+# Container test settings: framework copied from /src, only modules that run without
+# systemd/real network services (certificates, accesstrail).
+svs_install_method: copy
+svs_source_dir: /src
+svs_vpn_type: none
+svs_modules: [certificates, accesstrail]
+svs_environment:
+  SVS_INIT: sysvinit
+  SVS_ACCESS_SOURCES: files
+  SVS_ACCESS_LOG_FILES: /var/log/auth.log
+  SVS_QUIET: "0"
+svs_identities:
+  - name: alice
+    vpn: openvpn
+    client_host: laptop-01
+  - name: bob
+    vpn: none
+    ssh_pubkey_file: /tmp/iac-keys/bob.pub
+    principals: bob

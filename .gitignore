@@ -23,3 +23,12 @@ pki/**/private/
 __pycache__/
 *.pyc
 .pytest_cache/
+# third-party binaries are rebuilt, never committed
+third_party/*/bin/
+# IaC: secrets and artifacts produced on the controller
+ansible/group_vars/all/vault.yml
+saltstack/pillar/svs/secrets.sls
+ansible/bundles/
+ansible/backups/
+ansible/reports/
+ansible/.cache/

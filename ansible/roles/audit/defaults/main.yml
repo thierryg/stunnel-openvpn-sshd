@@ -1,0 +1,4 @@
+---
+svs_audit_full: true
+svs_audit_fetch: true
+svs_audit_fetch_dir: "{{ playbook_dir }}/../reports"

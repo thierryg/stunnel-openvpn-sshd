@@ -1,0 +1,29 @@
+---
+- name: Accesstrail | Site configuration
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: write_conf.yml
+  vars:
+    svs_conf_file: accesstrail.conf
+    svs_conf_values: "{{ svs_accesstrail_config }}"
+
+- name: Accesstrail | Apply the accesstrail module
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: run_module.yml
+  vars:
+    svs_module: accesstrail
+
+- name: Accesstrail | GeoIP licence acceptance required
+  ansible.builtin.assert:
+    that: svs_accesstrail_geoip_accept_license | bool
+    fail_msg: "DB-IP Lite is CC BY 4.0: set svs_accesstrail_geoip_accept_license=true to download it."
+    quiet: true
+  when: svs_accesstrail_geoip_provider == 'dbip'
+
+- name: Accesstrail | Download DB-IP Lite GeoIP databases
+  ansible.builtin.command:
+    argv: ["{{ svs_install_dir }}/bin/access.sh", geoip-update, --provider, dbip, --accept-license]
+    creates: "{{ svs_state_dir }}/geoip/dbip-city-lite.mmdb"
+  environment: "{{ svs_environment }}"
+  when: svs_accesstrail_geoip_provider == 'dbip' and not ansible_check_mode

@@ -1,0 +1,8 @@
+---
+# playbooks/firewall.yml — firewall policy (CRITICAL: -e svs_confirm_critical=true)
+- name: Firewall policy
+  hosts: vpn_servers
+  become: true
+  roles:
+    - role: common
+    - role: firewall

@@ -1,0 +1,22 @@
+---
+# playbooks/server.yml — VPN server modules in dependency order
+- name: VPN servers
+  hosts: vpn_servers
+  become: true
+  roles:
+    - role: common
+    - role: packages
+    - role: firewall
+      when: "'firewall' in svs_modules"
+    - role: stunnel
+      when: "'stunnel' in svs_modules"
+    - role: openvpn
+      when: "'openvpn' in svs_modules and svs_vpn_type == 'openvpn'"
+    - role: wireguard
+      when: "'wireguard' in svs_modules or svs_vpn_type == 'wireguard'"
+    - role: openssh
+      when: "'openssh' in svs_modules"
+    - role: users
+      when: "'users' in svs_modules"
+    - role: accesstrail
+      when: "'accesstrail' in svs_modules"

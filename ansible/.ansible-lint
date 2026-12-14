@@ -1,0 +1,11 @@
+---
+# ansible/.ansible-lint
+profile: production
+offline: true
+exclude_paths:
+  - .cache/
+  - group_vars/all/vault.yml.example
+skip_list:
+  # Every variable of this project shares the "svs_" prefix (one namespace across roles,
+  # inventories and the framework). Prefixing with each role name would break that contract.
+  - var-naming[no-role-prefix]

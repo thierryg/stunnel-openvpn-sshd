@@ -1,0 +1,5 @@
+---
+# age recipients (PUBLIC keys) able to decrypt the backups. Not secret.
+svs_backup_recipients: []
+svs_backup_fetch: false
+svs_backup_fetch_dir: "{{ playbook_dir }}/../backups"

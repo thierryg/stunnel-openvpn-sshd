@@ -1,0 +1,7 @@
+---
+# roles/pki/defaults/main.yml
+# Site configuration written to /etc/stunnel-vpn-ssh/pki.conf (KEY=value; see config/pki.conf in the framework)
+svs_pki_config: {}
+# Protect the root CA key with a passphrase from Ansible Vault (must be set before the first run)
+svs_pki_protect_root: false
+svs_pki_root_passfile: /root/.svs-pki-root-pass

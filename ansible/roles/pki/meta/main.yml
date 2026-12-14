@@ -1,0 +1,17 @@
+---
+galaxy_info:
+  role_name: pki
+  namespace: svs
+  author: STUNNEL-VPN-SSH project
+  description: "X.509 root/issuing CA, SSH user/host CA, WireGuard server key — on the PKI host only. CA private keys never leave it."
+  license: TBD
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [all]
+    - name: Ubuntu
+      versions: [all]
+    - name: EL
+      versions: [all]
+dependencies:
+  - role: common

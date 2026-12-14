@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # src/core/modules.sh — module discovery and interface dispatch (architecture §4.2).
 
-SVS_MODULES=(certificates stunnel openvpn wireguard openssh users security accesstrail)
+SVS_MODULES=(certificates firewall stunnel openvpn wireguard openssh users security accesstrail)
 
 module_load() {
     local m="$1"

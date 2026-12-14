@@ -55,7 +55,7 @@ RE_ST_UPSTREAM = re.compile(r"^Service \[(?P<svc>[^\]]+)\] connected remote serv
 RE_ST_CLOSE = re.compile(r"^Connection (?P<how>closed|reset): (?P<tls>\d+) byte\(s\) sent to TLS, (?P<sock>\d+) byte\(s\) sent to socket")
 RE_ST_FAIL = re.compile(
     r"^(?:Rejected by CERT at depth=(?P<depth>\d+): (?P<subject>.+)"
-    r"|CERT: Verification error: (?P<verr>.+)"
+    r"|CERT: (?:Pre-)?[Vv]erification error: (?P<verr>.+)"
     r"|CRL: Certificate revoked.*|(?P<sslerr>SSL_accept: .+))$")
 
 RE_SYSLOG_3339 = re.compile(
@@ -166,6 +166,12 @@ def parse_message(ts, host, ident, pid, msg):
         m = RE_ST_FAIL.match(body)
         if m:
             reason = m.group("verr") or m.group("sslerr") or ("certificate revoked" if "revoked" in body.lower() else "certificate rejected")
-            return dict(base, kind="tls-fail", reason=clean(reason, 120))
+            ev = dict(base, kind="tls-fail", reason=clean(reason, 120))
+            if m.group("subject") and m.group("depth") == "0":
+                # the refused client certificate: its CN identifies the attempt (untrusted, not authenticated)
+                cn = re.search(r"CN=([^,/]+)", m.group("subject"))
+                if cn:
+                    ev["identity"] = clean(cn.group(1), 64)
+            return ev
         return None
     return None

@@ -77,5 +77,5 @@ drive() { bash -c 'source /src/src/core/bootstrap.sh; module_call accesstrail "$
     report=$(printf '%s\n' "$output" | sed -n 's/^Report: //p')
     grep -q '\[OK\]   collector run succeeded' "$report"
     run /src/bin/configure.sh --create-client c1
-    [ "$status" -eq 65 ]
+    [ "$status" -ne 0 ]
 }

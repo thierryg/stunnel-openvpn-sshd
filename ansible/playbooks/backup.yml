@@ -1,0 +1,8 @@
+---
+# playbooks/backup.yml — encrypted backups
+- name: Encrypted backups
+  hosts: vpn_servers
+  become: true
+  roles:
+    - role: common
+    - role: backup

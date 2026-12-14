@@ -121,9 +121,12 @@ svc_unit_name() {
     init=$(svc_detect_init)
     case "$logical" in
         sshd)    if [[ $fam == debian ]]; then echo ssh; else echo sshd; fi ;;
-        stunnel) if [[ $init == systemd ]]; then echo "stunnel-svs"; else echo stunnel; fi ;;
+        # the stunnel and openvpn modules install their own services on non-systemd hosts
+        stunnel) echo "stunnel-svs" ;;
         openvpn-server)
-            if [[ $init == systemd ]]; then echo "openvpn-server@${inst:-svs}"; else echo openvpn; fi ;;
+            # systemd: distribution template unit (the openvpn module falls back to its own
+            # openvpn-svs unit when the template is absent: use openvpn_unit when loaded)
+            if [[ $init == systemd ]]; then echo "openvpn-server@${inst:-svs}"; else echo openvpn-svs; fi ;;
         openvpn-client)
             if [[ $init == systemd ]]; then echo "openvpn-client@${inst:-svs}"; else echo openvpn; fi ;;
         wireguard) if [[ $init == systemd ]]; then echo "wg-quick@${inst:-wg0}"; else echo "wg-quick.${inst:-wg0}"; fi ;;

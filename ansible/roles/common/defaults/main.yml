@@ -1,0 +1,31 @@
+---
+# roles/common/defaults/main.yml — shared by every role (they include common's task files).
+svs_install_dir: /opt/stunnel-vpn-ssh
+svs_install_method: git
+svs_git_repo: "git@github.com:thierryg/stunnel-openvpn-sshd.git"
+svs_version: "v0.1.0"
+svs_source_dir: "{{ playbook_dir }}/../.."
+svs_copy_items: [bin, src, modules, config, templates, pki, ui, VERSION]
+svs_etc_dir: /etc/stunnel-vpn-ssh
+svs_state_dir: /var/lib/stunnel-vpn-ssh
+svs_defaults_config: {}
+svs_environment: {}
+svs_apply: false
+svs_confirm_critical: false
+svs_critical_modules: [openssh, firewall]
+svs_security_module: true
+# Framework output lines that mean "something was changed" (or "would change" in check mode)
+svs_changed_patterns:
+  - installed file
+  - removed file
+  - PKI initialized
+  - SSH CA initialized
+  - WireGuard server key generated
+  - certificate issued
+  - certificate revoked
+  - SSH user certificate issued
+  - SSH credentials revoked
+  - WireGuard peer (created|revoked)
+  - service (start|stop|restart|reload|enable|disable)
+  - "dry-run: would"
+svs_changed_regex: "({{ svs_changed_patterns | join('|') }})"

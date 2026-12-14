@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  role_name: packages
+  namespace: svs
+  author: STUNNEL-VPN-SSH project
+  description: "Framework prerequisites per distribution family"
+  license: TBD
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [all]
+    - name: Ubuntu
+      versions: [all]
+    - name: EL
+      versions: [all]
+dependencies: []

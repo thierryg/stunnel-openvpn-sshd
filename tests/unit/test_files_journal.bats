@@ -45,3 +45,17 @@ setup() { svs_setup; T="$BATS_TEST_TMPDIR"; mkdir -p "$T/sys"; }
     run bk_rollback "../../etc"
     [ "$status" -ne 0 ]
 }
+
+@test "dry-run never prints secret content (private mode or key material)" {
+    export SVS_DRY_RUN=1
+    printf 'harmless\nline-secret-A\n' > "$BATS_TEST_TMPDIR/a.conf"
+    run cfg_install_file "$BATS_TEST_TMPDIR/a.conf" "$BATS_TEST_TMPDIR/dest-a" 0600 root:root
+    refute grep -q 'line-secret-A' <<< "$output"
+    [[ $output == *"secret content not shown"* ]]
+    printf -- '-----BEGIN PRIVATE KEY-----\nMIGHAgEAkeymaterial\n-----END PRIVATE KEY-----\n' > "$BATS_TEST_TMPDIR/k.pem"
+    run cfg_install_file "$BATS_TEST_TMPDIR/k.pem" "$BATS_TEST_TMPDIR/dest-k" 0644 root:root
+    refute grep -q 'MIGHAgEAkeymaterial' <<< "$output"
+    printf 'public = yes\n' > "$BATS_TEST_TMPDIR/p.conf"
+    run cfg_install_file "$BATS_TEST_TMPDIR/p.conf" "$BATS_TEST_TMPDIR/dest-p" 0644 root:root
+    [[ $output == *"public = yes"* ]]
+}

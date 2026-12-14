@@ -1,0 +1,12 @@
+---
+# Prerequisites of the framework itself. Service packages (stunnel, OpenVPN, WireGuard,
+# OpenSSH, nftables, age, ...) are installed by the framework modules with their
+# per-distribution mapping (config/distributions.conf), after confirmation.
+svs_packages_by_family:
+  Debian: [bash, python3, openssl, iproute2, curl, ca-certificates]
+  RedHat: [bash, python3, openssl, iproute, curl, ca-certificates]
+  Suse: [bash, python3, openssl, iproute2, curl, ca-certificates]
+  Archlinux: [bash, python, openssl, iproute2, curl, ca-certificates]
+  Alpine: [bash, python3, openssl, iproute2, curl, ca-certificates, coreutils, diffutils]
+svs_packages_extra: []
+svs_packages_epel: false        # RHEL/Rocky/Alma/Oracle: EPEL provides OpenVPN and age

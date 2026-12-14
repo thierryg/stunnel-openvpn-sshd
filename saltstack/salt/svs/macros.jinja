@@ -1,0 +1,39 @@
+{#- salt/svs/macros.jinja
+    module_state(svs, m): apply framework module m.
+    test=True: Salt does not execute cmd.run, but evaluates "onlyif": the framework dry-run
+    decides whether the module has pending changes, so the test report lists exactly the
+    modules that would change. If the dry-run itself fails, the state runs and fails visibly.
+-#}
+{%- macro env_prefix(env) -%}
+{%- for k, v in env | dictsort %}{{ k }}={{ v | string | quote }} {% endfor -%}
+{%- endmacro -%}
+
+{%- macro module_state(svs, m, extra_env={}) -%}
+{%- set cli = svs.install_dir ~ '/bin/configure.sh' %}
+{%- set critical = m in svs.critical_modules %}
+{%- set op = 'salt-' ~ (grains['id'] | regex_replace('[^A-Za-z0-9._-]', '_')) ~ '-' ~ m %}
+{%- set env = {} %}
+{%- do env.update(svs.environment) %}
+{%- do env.update(extra_env) %}
+{%- do env.update({'SVS_OP_ID': op}) %}
+{%- if critical and svs.confirm_critical %}{% do env.update({'SVS_CONFIRM_CRITICAL': op}) %}{% endif %}
+{%- if m not in svs.modules %}
+svs-{{ m }}-not-selected:
+  test.nop:
+    - name: "module {{ m }} not listed in pillar svs:modules"
+{%- elif critical and not svs.confirm_critical %}
+svs-{{ m }}-critical-gate:
+  test.fail_without_changes:
+    - name: "{{ m }} changes can cut administrative access: review with test=True, keep a session open, then set pillar svs:confirm_critical: True"
+{%- else %}
+svs-{{ m }}-configure:
+  cmd.run:
+    - name: {{ env_prefix(env) }}{{ cli }} --module {{ m }} --yes
+    - cwd: {{ svs.install_dir }}
+    - onlyif:
+      - test -x {{ cli }}
+      - out=$({{ env_prefix(env) }}{{ cli }} --module {{ m }} --dry-run 2>&1); rc=$?; [ $rc -ne 0 ] || printf '%s' "$out" | grep -q 'dry-run: would'
+    - require:
+      - sls: svs
+{%- endif %}
+{%- endmacro -%}

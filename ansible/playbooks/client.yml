@@ -1,0 +1,60 @@
+---
+# playbooks/client.yml — administrator workstations: client bundle + framework client mode
+- name: VPN clients
+  hosts: vpn_clients
+  become: true
+  vars:
+    svs_bundle_dir: "{{ playbook_dir }}/../bundles"
+  roles:
+    - role: common
+    - role: packages
+  tasks:
+    - name: Client | Bundle directory
+      ansible.builtin.file:
+        path: "{{ svs_etc_dir }}/client"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Client | Profile files exported by configure.sh --export-client (no private key)
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ svs_etc_dir }}/client/{{ item | basename }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop: "{{ query('ansible.builtin.fileglob', svs_bundle_dir ~ '/' ~ svs_client_name ~ '/*') | reject('search', '/key\\.pem$') | list }}"
+
+    - name: Client | Private key (only when it was generated on the PKI host)
+      ansible.builtin.copy:
+        src: "{{ svs_bundle_dir }}/{{ svs_client_name }}/key.pem"
+        dest: "{{ svs_etc_dir }}/client/key.pem"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when: lookup('ansible.builtin.fileglob', svs_bundle_dir ~ '/' ~ svs_client_name ~ '/key.pem') | length > 0
+
+    - name: Client | Locate the installer
+      ansible.builtin.stat:
+        path: "{{ svs_install_dir }}/bin/install.sh"
+      register: svs_client_installer
+
+    - name: Client | Installer missing from this framework version
+      ansible.builtin.fail:
+        msg: "bin/install.sh is not available in the deployed framework version ({{ svs_version }})."
+      when: not svs_client_installer.stat.exists and not ansible_check_mode
+
+    - name: Client | Configure client mode
+      ansible.builtin.command:
+        argv: >-
+          {{ [svs_install_dir ~ '/bin/install.sh', '--mode', 'client', '--vpn', svs_vpn_type,
+              '--profile', svs_etc_dir ~ '/client']
+             + (['--enable-stunnel'] if 'stunnel' in svs_modules else [])
+             + (['--dry-run'] if ansible_check_mode else ['--yes']) }}
+      environment: "{{ svs_environment | default({}) }}"
+      check_mode: false
+      register: svs_client_result
+      changed_when: (svs_client_result.stdout ~ svs_client_result.stderr) is search(svs_changed_regex)
+      when: svs_client_installer.stat.exists

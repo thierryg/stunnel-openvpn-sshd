@@ -72,8 +72,11 @@ source "$SVS_ROOT/src/firewall/fw.sh"
 source "$SVS_ROOT/src/core/modules.sh"
 # shellcheck source=src/core/inspect.sh
 source "$SVS_ROOT/src/core/inspect.sh"
+# shellcheck source=src/core/state.sh
+source "$SVS_ROOT/src/core/state.sh"
 
-cfg_load defaults.conf distributions.conf vpn.conf stunnel.conf ssh.conf firewall.conf logging.conf accesstrail.conf
+cfg_load defaults.conf distributions.conf vpn.conf stunnel.conf ssh.conf firewall.conf logging.conf accesstrail.conf pki.conf wireguard.conf users.conf security.conf install.conf
+# install.conf: written by bin/install.sh in $SVS_ETC (architecture choices), loaded last
 if [[ -n ${SVS_CFG[LOG_LEVEL]:-} && -z $SVS_LOG_LEVEL_SET ]]; then SVS_LOG_LEVEL="${SVS_CFG[LOG_LEVEL]}"; fi
 
 _svs_on_err() {

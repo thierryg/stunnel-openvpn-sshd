@@ -270,3 +270,18 @@ def test_bruteforce_spanning_window_boundary_alerts_once(env):
                   for i in range(25)])
     run(env, "collect", "--stdin", "--quiet", stdin=log)
     assert [json.loads(l)["rule"] for l in open(env["SVS_ACCESS_ALERT_LOG"])] == ["bruteforce"]
+
+
+def test_stunnel_574_refusal_keeps_specific_reason_and_identity(env):
+    # stunnel 5.74 sequence for a revoked client certificate (real log lines, Architecture A test)
+    log = lines((T0, "stunnel[3]: LOG5[12]: Service [openvpn] accepted connection from 81.10.1.2:5100"),
+                (T0, "stunnel[3]: LOG4[12]: CERT: Pre-verification error: certificate revoked"),
+                (T0, "stunnel[3]: LOG4[12]: Rejected by CERT at depth=0: O=STUNNEL-VPN-SSH, CN=bob"),
+                (T0, "stunnel[3]: LOG3[12]: SSL_accept: ../ssl/statem/statem_srvr.c:3510: error:0A000086:SSL routines::certificate verify failed"))
+    run(env, "collect", "--stdin", stdin=log)
+    s = db(env).execute("SELECT * FROM sessions WHERE service='stunnel'").fetchone()
+    assert s["status"] == "failed"
+    assert s["reason"] == "certificate revoked"
+    assert s["identity"] == "bob"
+    alerts = [json.loads(l) for l in open(env["SVS_ACCESS_ALERT_LOG"])]
+    assert [a["rule"] for a in alerts] == ["revoked-credential"]

@@ -1,0 +1,22 @@
+---
+- name: Users | Site configuration
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: write_conf.yml
+  vars:
+    svs_conf_file: users.conf
+    svs_conf_values: "{{ svs_users_config }}"
+
+- name: Users | Apply the users module
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: run_module.yml
+  vars:
+    svs_module: users
+  when: "'users' in svs_modules | default([])"
+
+- name: Users | Identities on the PKI host
+  ansible.builtin.include_tasks: identities.yml
+  when:
+    - svs_identities | length > 0
+    - inventory_hostname in groups[svs_pki_group] | default([])

@@ -1,0 +1,14 @@
+debian:12	Debian GNU/Linux 12 (bookworm)	debian/supported	PASS	ok=19	missing=none	unavailable=none
+debian:13	Debian GNU/Linux 13 (trixie)	debian/supported	PASS	ok=19	missing=none	unavailable=none
+ubuntu:22.04	Ubuntu 22.04.5 LTS	debian/supported	PASS	ok=19	missing=none	unavailable=none
+ubuntu:24.04	Ubuntu 24.04.5 LTS	debian/supported	PASS	ok=19	missing=none	unavailable=none
+rockylinux/rockylinux:9	Rocky Linux 9.9 (Blue Onyx)	redhat/supported	PASS	ok=18	missing=none	unavailable=UFW
+almalinux:9	AlmaLinux 9.9 (Chartreuse Bobcat)	redhat/supported	PASS	ok=18	missing=none	unavailable=UFW
+almalinux:10	AlmaLinux 10.3 (Mauve Lion)	redhat/supported	PASS	ok=18	missing=none	unavailable=UFW
+oraclelinux:9	Oracle Linux Server 9.9	redhat/supported	PASS	ok=18	missing=none	unavailable=UFW
+fedora:42	Fedora Linux 42 (Container Image)	redhat/supported	PASS	ok=18	missing=none	unavailable=UFW
+opensuse/leap:15.6	openSUSE Leap 15.6	suse/supported	PASS	ok=18	missing=none	unavailable=UFW
+opensuse/tumbleweed	openSUSE Tumbleweed	suse/supported	PASS	ok=18	missing=none	unavailable=UFW
+archlinux:latest	Arch Linux	arch/supported	PASS	ok=19	missing=none	unavailable=none
+alpine:3.21	Alpine Linux v3.21	alpine/limited	PASS	ok=19	missing=none	unavailable=none
+nixos/nix	unknown (no os-release)	unknown/unsupported	PASS	ok=0	missing=none	unavailable=none

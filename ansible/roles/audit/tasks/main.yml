@@ -1,0 +1,55 @@
+---
+# Read-only: runs even in check mode and never reports a change.
+- name: Audit | Status
+  ansible.builtin.command:
+    argv: ["{{ svs_install_dir }}/bin/status.sh", --all]
+  environment: "{{ svs_environment }}"
+  check_mode: false
+  changed_when: false
+  register: svs_audit_status
+
+- name: Audit | Locate health and audit commands
+  ansible.builtin.stat:
+    path: "{{ svs_install_dir }}/bin/{{ item }}"
+  loop: [healthcheck.sh, audit.sh]
+  register: svs_audit_cli
+
+- name: Audit | Health check
+  ansible.builtin.command:
+    argv: ["{{ svs_install_dir }}/bin/healthcheck.sh", --all]
+  environment: "{{ svs_environment }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  register: svs_audit_health
+  when: svs_audit_cli.results[0].stat.exists
+
+- name: Audit | Security audit
+  ansible.builtin.command:
+    argv: "{{ [svs_install_dir ~ '/bin/audit.sh'] + (['--full'] if svs_audit_full | bool else []) }}"
+  environment: "{{ svs_environment }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  register: svs_audit_result
+  when: svs_audit_cli.results[1].stat.exists
+
+- name: Audit | Summary
+  ansible.builtin.debug:
+    msg:
+      - "health: {{ 'rc=' ~ svs_audit_health.rc if svs_audit_health is not skipped else 'bin/healthcheck.sh not available' }}"
+      - "audit: {{ 'rc=' ~ svs_audit_result.rc if svs_audit_result is not skipped else 'bin/audit.sh not available' }}"
+      - "{{ svs_audit_health.stdout_lines | default([]) | select('search', '\\[(FAIL|WARN)\\]') | list }}"
+
+- name: Audit | Latest reports
+  ansible.builtin.find:
+    paths: "{{ svs_install_dir }}/logs"
+    patterns: ["*report*.txt"]
+  register: svs_audit_reports
+
+- name: Audit | Fetch the latest report
+  ansible.builtin.fetch:
+    src: "{{ (svs_audit_reports.files | sort(attribute='mtime') | last).path }}"
+    dest: "{{ svs_audit_fetch_dir }}/{{ inventory_hostname }}/"
+    flat: true
+  when: svs_audit_fetch | bool and svs_audit_reports.files | length > 0

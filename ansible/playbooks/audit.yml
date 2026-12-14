@@ -1,0 +1,8 @@
+---
+# playbooks/audit.yml — read-only status, health check and audit
+- name: Status, health check and audit
+  hosts: vpn_servers
+  become: true
+  roles:
+    - role: common
+    - role: audit

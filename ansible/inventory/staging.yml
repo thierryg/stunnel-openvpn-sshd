@@ -1,0 +1,15 @@
+---
+# inventory/staging.yml — EXAMPLE staging inventory (no secrets).
+all:
+  vars:
+    ansible_user: admin
+  children:
+    pki:
+      hosts:
+        vpn-staging.example.net:
+    vpn_servers:
+      hosts:
+        vpn-staging.example.net:
+          svs_public_address: vpn-staging.example.net
+    vpn_clients:
+      hosts: {}

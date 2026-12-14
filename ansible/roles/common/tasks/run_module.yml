@@ -1,0 +1,54 @@
+---
+# Input: svs_module (framework module name). Check mode runs the framework in --dry-run
+# (no change, plan and diffs shown); normal mode applies with --yes.
+- name: "Module | Refuse changes without explicit confirmation: {{ svs_module }}"
+  ansible.builtin.assert:
+    that: ansible_check_mode or (svs_apply | bool)
+    fail_msg: "Review with --check --diff, then re-run with -e svs_apply=true."
+    quiet: true
+
+- name: "Module | Critical change gate: {{ svs_module }}"
+  ansible.builtin.fail:
+    msg: >-
+      {{ svs_module }} changes can cut administrative access. Review the plan with --check --diff,
+      keep a session open, then re-run with -e svs_confirm_critical=true.
+  when:
+    - svs_module in svs_critical_modules
+    - not ansible_check_mode
+    - not (svs_confirm_critical | bool)
+
+- name: "Module | Locate module: {{ svs_module }}"
+  ansible.builtin.stat:
+    path: "{{ svs_install_dir }}/modules/{{ svs_module }}/module.sh"
+  register: svs_module_stat
+
+- name: "Module | Framework not deployed yet (check mode on a new host): {{ svs_module }}"
+  ansible.builtin.debug:
+    msg: "{{ svs_install_dir }} is not deployed yet: the framework plan for {{ svs_module }} will be shown on the next check run."
+  when: ansible_check_mode and not svs_module_stat.stat.exists
+
+- name: "Module | Refuse a module missing from this framework version: {{ svs_module }}"
+  ansible.builtin.fail:
+    msg: "Module {{ svs_module }} is not implemented in the deployed framework version ({{ svs_version }})."
+  when: not ansible_check_mode and not svs_module_stat.stat.exists
+
+- name: "Module | Operation id: {{ svs_module }}"
+  ansible.builtin.set_fact:
+    svs_op_id: "ansible-{{ inventory_hostname | regex_replace('[^A-Za-z0-9._-]', '_') }}-{{ now(utc=true).strftime('%Y%m%dT%H%M%SZ') }}-{{ svs_module }}"
+
+- name: "Module | Configure through the framework: {{ svs_module }}"
+  ansible.builtin.command:
+    argv: "{{ [svs_install_dir ~ '/bin/configure.sh', '--module', svs_module] + (['--dry-run'] if ansible_check_mode else ['--yes']) }}"
+    chdir: "{{ svs_install_dir }}"
+  environment: >-
+    {{ svs_environment | combine(svs_module_environment | default({}), {'SVS_OP_ID': svs_op_id},
+       {'SVS_CONFIRM_CRITICAL': svs_op_id} if (svs_module in svs_critical_modules and (svs_confirm_critical | bool)) else {}) }}
+  check_mode: false
+  register: svs_module_result
+  changed_when: (svs_module_result.stdout ~ '\n' ~ svs_module_result.stderr) is search(svs_changed_regex)
+  when: svs_module_stat.stat.exists
+
+- name: "Module | Plan and post-checks: {{ svs_module }}"
+  ansible.builtin.debug:
+    msg: "{{ (svs_module_result.stdout_lines | default([])) | select('search', '^(Plan|  |\\[OK\\]|\\[WARN\\]|\\[FAIL\\]|==|--|Report:)') | list }}"
+  when: svs_module_result is not skipped and (ansible_check_mode or ansible_diff_mode or (svs_module_result is changed))

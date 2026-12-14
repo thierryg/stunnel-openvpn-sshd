@@ -1,0 +1,26 @@
+---
+- name: PKI | Root CA passphrase file (from Ansible Vault)
+  ansible.builtin.copy:
+    content: "{{ vault_svs_pki_root_passphrase }}"
+    dest: "{{ svs_pki_root_passfile }}"
+    owner: root
+    group: root
+    mode: "0400"
+  no_log: true
+  when: svs_pki_protect_root | bool
+
+- name: PKI | Site configuration
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: write_conf.yml
+  vars:
+    svs_conf_file: pki.conf
+    svs_conf_values: "{{ svs_pki_config }}"
+
+- name: PKI | Apply the certificates module
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: run_module.yml
+  vars:
+    svs_module: certificates
+    svs_module_environment: "{{ {'SVS_PKI_ROOT_PASSFILE': svs_pki_root_passfile} if (svs_pki_protect_root | bool) else {} }}"

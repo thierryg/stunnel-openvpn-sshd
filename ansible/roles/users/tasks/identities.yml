@@ -1,0 +1,111 @@
+---
+# Identity lifecycle on the PKI host. Public material only travels to the PKI host
+# (CSR, SSH public key, WireGuard public key); private keys stay on clients when provided.
+- name: Identities | Validate definitions
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$')
+      - item.name is not search('\.\.')
+      - (item.vpn | default('openvpn')) in ['openvpn', 'wireguard', 'none']
+      - (item.state | default('present')) in ['present', 'revoked']
+    fail_msg: "Invalid identity definition: {{ item.name | default('?') }}"
+    quiet: true
+  loop: "{{ svs_identities }}"
+  loop_control:
+    label: "{{ item.name | default('?') }}"
+
+- name: Identities | Current credentials
+  ansible.builtin.command:
+    argv: ["{{ svs_install_dir }}/bin/configure.sh", --list-certificates]
+  environment: "{{ svs_environment }}"
+  check_mode: false
+  changed_when: false
+  register: svs_id_list
+
+- name: Identities | Inbox for public material
+  ansible.builtin.file:
+    path: "{{ svs_state_dir }}/inbox"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Identities | Copy certificate signing requests
+  ansible.builtin.copy:
+    src: "{{ item.csr_file }}"
+    dest: "{{ svs_state_dir }}/inbox/{{ item.name }}.csr"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ svs_identities | selectattr('csr_file', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Identities | Copy SSH public keys
+  ansible.builtin.copy:
+    src: "{{ item.ssh_pubkey_file }}"
+    dest: "{{ svs_state_dir }}/inbox/{{ item.name }}.ssh.pub"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ svs_identities | selectattr('ssh_pubkey_file', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Identities | Create missing credentials
+  ansible.builtin.command:
+    argv: >-
+      {{ [svs_install_dir ~ '/bin/configure.sh', '--create-client', item.name, '--vpn', item.vpn | default('openvpn'), '--yes']
+         + (['--dry-run'] if ansible_check_mode else [])
+         + (['--csr', svs_state_dir ~ '/inbox/' ~ item.name ~ '.csr'] if item.csr_file is defined else [])
+         + (['--wg-pubkey', item.wg_pubkey] if item.wg_pubkey is defined else [])
+         + (['--ssh-pubkey', svs_state_dir ~ '/inbox/' ~ item.name ~ '.ssh.pub'] if item.ssh_pubkey_file is defined else [])
+         + (['--principals', item.principals] if item.principals is defined else [])
+         + (['--validity', item.validity] if item.validity is defined else [])
+         + (['--client-host', item.client_host] if item.client_host is defined else []) }}
+  environment: "{{ svs_environment }}"
+  check_mode: false
+  register: svs_id_create
+  changed_when: true
+  loop: "{{ svs_identities }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: >-
+    (item.state | default('present')) == 'present'
+    and not (svs_id_list.stdout is search('(?m)^valid\s+' ~ (item.name | regex_escape) ~ '[/\s]')
+         or svs_id_list.stdout is search('(?m)^' ~ (item.name | regex_escape) ~ '\s+\S+\s+\S+\s+active\s*$')
+         or ((item.vpn | default('openvpn')) == 'none'
+             and svs_id_list.stdout is search('(?m)^\d+\s+user\s+' ~ (item.name | regex_escape) ~ '\s+\S+\s+\S+\s+valid\s')))
+
+- name: Identities | Revoke credentials
+  ansible.builtin.command:
+    argv: >-
+      {{ [svs_install_dir ~ '/bin/configure.sh', '--revoke-client', item.name, '--reason', item.reason | default('cessationOfOperation'), '--yes']
+         + (['--dry-run'] if ansible_check_mode else []) }}
+  environment: "{{ svs_environment }}"
+  check_mode: false
+  changed_when: true
+  loop: "{{ svs_identities }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: >-
+    (item.state | default('present')) == 'revoked'
+    and (svs_id_list.stdout is search('(?m)^valid\s+' ~ (item.name | regex_escape) ~ '[/\s]')
+    or svs_id_list.stdout is search('(?m)^' ~ (item.name | regex_escape) ~ '\s+\S+\s+\S+\s+active\s*$')
+    or svs_id_list.stdout is search('(?m)^\d+\s+user\s+' ~ (item.name | regex_escape) ~ '\s+\S+\s+\S+\s+valid\s'))
+
+- name: Identities | Fetch issued certificates to the controller
+  ansible.builtin.fetch:
+    src: "{{ svs_state_dir }}/pki/issued/{{ item.0.name }}/{{ item.1 }}"
+    dest: "{{ svs_bundle_dir }}/{{ item.0.name }}/{{ item.1 }}"
+    flat: true
+    fail_on_missing: false
+  no_log: true
+  loop: "{{ svs_identities | product(['cert.pem', 'chain.pem', 'key.pem']) | list }}"
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1 }}"
+  when:
+    - svs_fetch_bundles | bool
+    - not ansible_check_mode
+    - (item.0.vpn | default('openvpn')) == 'openvpn'
+    - (item.0.state | default('present')) == 'present'

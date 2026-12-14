@@ -144,8 +144,12 @@ def apply_event(db, ev):
                        " end_ts=?, last_seen=?, bytes_in=?, bytes_out=? WHERE id=(%s)" % sel,
                        (ts, ts, ev["bytes_in"], ev["bytes_out"]) + args)
         elif kind == "tls-fail":
-            db.execute("UPDATE sessions SET status='failed', reason=?, end_ts=? WHERE id=(%s)" % sel,
-                       (ev["reason"], ts) + args)
+            # stunnel logs several lines per refusal: keep the most specific reason
+            # (e.g. "certificate revoked") over the generic ones that follow
+            db.execute("UPDATE sessions SET status='failed', end_ts=?, identity=COALESCE(identity, ?),"
+                       " reason=CASE WHEN reason IS NULL OR reason='certificate rejected' OR reason LIKE 'SSL_accept%%'"
+                       " OR reason LIKE '%%verify failed%%' THEN ? ELSE reason END WHERE id=(%s)" % sel,
+                       (ts, ev.get("identity"), ev["reason"]) + args)
         return
     if svc == "openvpn":
         if kind == "connect":

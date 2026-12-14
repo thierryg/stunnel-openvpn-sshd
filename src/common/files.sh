@@ -31,8 +31,15 @@ _bk_record() {  # action dest backup mode owner
     printf '%s\t%s\t%s\t%s\t%s\n' "$@" >> "$(_bk_opdir)/journal"
 }
 
+# Never print secrets: files whose content or target mode marks them as private are
+# summarized (size, SHA-256 changed or not) instead of diffed.
 cfg_diff() {
-    local src="$1" dest="$2"
+    local src="$1" dest="$2" mode="${3:-}"
+    if [[ $mode =~ ^0?[46][0-7]0$ ]] || grep -qE 'PRIVATE KEY|^PrivateKey|^PresharedKey|BEGIN OpenVPN Static key' "$src" "$dest" 2>/dev/null; then
+        if [[ -e $dest ]]; then printf '  (secret content not shown) %s: would be replaced (%s bytes → %s bytes)\n' "$dest" "$(wc -c < "$dest")" "$(wc -c < "$src")"
+        else printf '  (secret content not shown) %s: would be created (%s bytes)\n' "$dest" "$(wc -c < "$src")"; fi
+        return 0
+    fi
     if [[ -e $dest ]]; then diff -u --label "current: $dest" --label "proposed: $dest" "$dest" "$src" || true
     else diff -u --label "(absent): $dest" --label "proposed: $dest" /dev/null "$src" || true; fi
 }
@@ -47,7 +54,7 @@ cfg_install_file() {
     fi
     if [[ $SVS_DRY_RUN == 1 ]]; then
         log_info "dry-run: would install file" "file=$dest" "mode=$mode" "owner=$owner"
-        cfg_diff "$src" "$dest"
+        cfg_diff "$src" "$dest" "$mode"
         return 0
     fi
     _bk_init

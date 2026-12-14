@@ -1,0 +1,20 @@
+{#- salt/svs/map.jinja — defaults merged with pillar "svs" -#}
+{%- set svs = {
+    'install_method': 'git',
+    'git_repo': 'https://github.com/thierryg/stunnel-openvpn-sshd.git',
+    'version': 'v0.1.0',
+    'install_dir': '/opt/stunnel-vpn-ssh',
+    'etc_dir': '/etc/stunnel-vpn-ssh',
+    'state_dir': '/var/lib/stunnel-vpn-ssh',
+    'vpn_type': 'openvpn',
+    'modules': ['certificates', 'firewall', 'stunnel', 'openvpn', 'openssh', 'users', 'security', 'accesstrail'],
+    'critical_modules': ['openssh', 'firewall'],
+    'confirm_critical': False,
+    'environment': {},
+    'config': {},
+    'identities': [],
+    'backup_recipients': [],
+    'pki_protect_root': False,
+} -%}
+{%- do svs.update(salt['pillar.get']('svs', {})) -%}
+{%- set svs_cli = svs.install_dir ~ '/bin/configure.sh' -%}

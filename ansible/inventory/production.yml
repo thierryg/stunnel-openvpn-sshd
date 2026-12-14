@@ -1,0 +1,20 @@
+---
+# inventory/production.yml — EXAMPLE. No secret belongs here (secrets: group_vars/all/vault.yml,
+# encrypted with ansible-vault). Hosts are placeholders (documentation addresses).
+all:
+  vars:
+    ansible_user: admin
+  children:
+    pki:
+      # Holds the X.509 and SSH CA private keys. Usually the VPN server itself;
+      # can be a dedicated, hardened host.
+      hosts:
+        vpn01.example.net:
+    vpn_servers:
+      hosts:
+        vpn01.example.net:
+          svs_public_address: vpn01.example.net
+    vpn_clients:
+      hosts:
+        admin-ws01.example.net:
+          svs_client_name: admin-ws01

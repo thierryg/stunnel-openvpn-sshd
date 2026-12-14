@@ -1,0 +1,34 @@
+---
+- name: Backup | Recipients are required (backups are always encrypted)
+  ansible.builtin.assert:
+    that: svs_backup_recipients | length > 0
+    fail_msg: "Set svs_backup_recipients to one or more age public keys (age1...)."
+    quiet: true
+
+- name: Backup | Locate the backup command
+  ansible.builtin.stat:
+    path: "{{ svs_install_dir }}/bin/backup.sh"
+  register: svs_backup_cli
+
+- name: Backup | Backup command missing from this framework version
+  ansible.builtin.fail:
+    msg: "bin/backup.sh is not available in the deployed framework version ({{ svs_version }})."
+  when: not svs_backup_cli.stat.exists and not ansible_check_mode
+
+- name: Backup | Encrypted backup
+  ansible.builtin.command:
+    argv: ["{{ svs_install_dir }}/bin/backup.sh", --encrypted]
+  environment: "{{ svs_environment | combine({'SVS_BACKUP_AGE_RECIPIENTS': svs_backup_recipients | join(',')}) }}"
+  register: svs_backup_result
+  changed_when: true
+  when: svs_backup_cli.stat.exists
+
+- name: Backup | Fetch the encrypted archive
+  ansible.builtin.fetch:
+    src: "{{ svs_backup_result.stdout | regex_search('(?m)^Backup: (\\S+)', '\\1') | first }}"
+    dest: "{{ svs_backup_fetch_dir }}/{{ inventory_hostname }}/"
+    flat: true
+  when:
+    - svs_backup_fetch | bool
+    - svs_backup_result is not skipped
+    - "svs_backup_result.stdout is search('(?m)^Backup: ')"

@@ -1,0 +1,42 @@
+---
+- name: Packages | Supported family
+  ansible.builtin.assert:
+    that: ansible_facts['os_family'] in svs_packages_by_family
+    fail_msg: >-
+      {{ ansible_facts['distribution'] }} ({{ ansible_facts['os_family'] }}) is not supported by this role;
+      run bin/status.sh --system on the host for the framework compatibility report.
+    quiet: true
+
+- name: Packages | EPEL repository
+  ansible.builtin.package:
+    name: epel-release
+    state: present
+  when:
+    - svs_packages_epel | bool
+    - ansible_facts['os_family'] == 'RedHat'
+    - ansible_facts['distribution'] != 'Fedora'
+
+- name: Packages | APT bindings available (needed by check mode)
+  ansible.builtin.command:
+    argv: ["{{ ansible_facts['python']['executable'] }}", -c, import apt]
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  register: svs_packages_apt_bindings
+  when: ansible_facts['os_family'] == 'Debian' and ansible_check_mode
+
+- name: Packages | Missing prerequisites (check mode without python3-apt)
+  ansible.builtin.command:
+    argv: "{{ ['dpkg-query', '-W', '-f=${Package} ${db:Status-Status}\\n'] + svs_packages_by_family['Debian'] + svs_packages_extra
+              + (['git'] if svs_install_method | default('git') == 'git' else []) }}"
+  check_mode: false
+  failed_when: false
+  register: svs_packages_dpkg
+  changed_when: svs_packages_dpkg.rc != 0 or svs_packages_dpkg.stdout_lines | reject('search', ' installed$') | list | length > 0
+  when: svs_packages_apt_bindings is not skipped and svs_packages_apt_bindings.rc != 0
+
+- name: Packages | Framework prerequisites
+  when: svs_packages_dpkg is skipped
+  ansible.builtin.package:
+    name: "{{ svs_packages_by_family[ansible_facts['os_family']] + svs_packages_extra + (['git'] if svs_install_method | default('git') == 'git' else []) }}"
+    state: present

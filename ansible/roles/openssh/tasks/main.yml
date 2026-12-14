@@ -1,0 +1,15 @@
+---
+- name: OpenSSH | Site configuration
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: write_conf.yml
+  vars:
+    svs_conf_file: ssh.conf
+    svs_conf_values: "{{ svs_ssh_config }}"
+
+- name: OpenSSH | Apply the openssh module
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: run_module.yml
+  vars:
+    svs_module: openssh

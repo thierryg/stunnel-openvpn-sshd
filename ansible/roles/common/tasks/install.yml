@@ -1,0 +1,36 @@
+---
+- name: Install | Framework from Git (pinned version)
+  ansible.builtin.git:
+    repo: "{{ svs_git_repo }}"
+    dest: "{{ svs_install_dir }}"
+    version: "{{ svs_version }}"
+    force: false
+    update: true
+  when: svs_install_method == 'git'
+
+- name: Install | Framework directory
+  ansible.builtin.file:
+    path: "{{ svs_install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: svs_install_method == 'copy'
+
+- name: Install | Framework from the controller checkout
+  ansible.builtin.copy:
+    src: "{{ svs_source_dir }}/{{ item }}"
+    dest: "{{ svs_install_dir }}/"
+    owner: root
+    group: root
+    mode: preserve
+  loop: "{{ svs_copy_items }}"
+  when: svs_install_method == 'copy'
+
+- name: Install | Logs directory
+  ansible.builtin.file:
+    path: "{{ svs_install_dir }}/logs"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"

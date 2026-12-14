@@ -1,0 +1,22 @@
+---
+# Inputs: svs_conf_file (e.g. stunnel.conf), svs_conf_values (dict KEY -> value)
+- name: "Config | Validate {{ svs_conf_file }}"
+  ansible.builtin.assert:
+    that:
+      - svs_conf_file is match('^[a-z]+\.conf$')
+      - svs_conf_values is mapping
+      - (svs_conf_values | dict2items | rejectattr('key', 'match', '^[A-Z][A-Z0-9_]*$') | list) == []
+      - (svs_conf_values.values() | map('string') | select('search', '[\n\r`]|\$\(') | list) == []
+    fail_msg: >-
+      {{ svs_conf_file }}: keys must match [A-Z][A-Z0-9_]*; values must not contain newlines,
+      backquotes or $( (configuration is data, never code).
+    quiet: true
+
+- name: "Config | Write {{ svs_conf_file }}"
+  ansible.builtin.template:
+    src: site.conf.j2
+    dest: "{{ svs_etc_dir }}/{{ svs_conf_file }}"
+    owner: root
+    group: root
+    mode: "0640"
+  when: svs_conf_values | length > 0

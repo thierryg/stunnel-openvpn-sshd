@@ -1,0 +1,8 @@
+---
+# playbooks/ssh.yml — OpenSSH hardening (CRITICAL: -e svs_confirm_critical=true)
+- name: OpenSSH hardening
+  hosts: vpn_servers
+  become: true
+  roles:
+    - role: common
+    - role: openssh

@@ -1,0 +1,4 @@
+---
+# roles/wireguard/defaults/main.yml
+# Site configuration written to /etc/stunnel-vpn-ssh/wireguard.conf (KEY=value; see config/wireguard.conf in the framework)
+svs_wireguard_config: {}

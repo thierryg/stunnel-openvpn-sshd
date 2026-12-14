@@ -1,0 +1,15 @@
+# Mullvad udp-over-tcp — pinned source and verified build (Architecture B adapter).
+# Rebuild: third_party/udp-over-tcp/build.sh   (disposable container, binaries in ./bin, gitignored)
+# Install-time verification: the wireguard module refuses Architecture B unless the
+# installed binaries match the hashes below (or a locally rebuilt manifest the operator approved).
+UOT_REPO=https://github.com/mullvad/udp-over-tcp
+UOT_TAG=v0.5.0
+UOT_COMMIT=8a85dea7df36b969aeeb4f11a92c6c0eeed04c7f
+UOT_LICENSE=MIT OR Apache-2.0
+UOT_BUILD_IMAGE=rust:1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+UOT_RUSTC=rustc 1.100.1 (20ddd0171 2026-11-25)
+UOT_BUILD_CMD=cargo build --release --locked --bins --features clap,env_logger
+UOT_CARGO_LOCK_SHA256=ff12a9c954abbd107e2ea35bc3dfc6544a9c67613b5b9bfa6e6498a3b838e14c
+UOT_TCP2UDP_SHA256=4cd5247463e888b918d29279494af9c8d0b1c002a65b471013842e7623e1df34
+UOT_UDP2TCP_SHA256=83fe2ae1e39798d88aa909f6d29149570c6e382ff1862146c06caa9994b8e7d8
+UOT_BUILT=2026-12-14

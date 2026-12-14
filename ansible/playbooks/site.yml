@@ -1,0 +1,7 @@
+---
+# playbooks/site.yml — full deployment: PKI host, then VPN servers. Review: --check --diff; apply: -e svs_apply=true
+- name: Deploy PKI
+  ansible.builtin.import_playbook: pki.yml
+
+- name: Deploy servers
+  ansible.builtin.import_playbook: server.yml

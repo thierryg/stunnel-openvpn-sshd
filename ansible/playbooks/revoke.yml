@@ -1,0 +1,51 @@
+---
+# playbooks/revoke.yml — revoke every credential of one identity: -e svs_revoke_name=alice [-e svs_revoke_reason=keyCompromise]
+- name: Revoke an identity
+  hosts: pki
+  become: true
+  vars:
+    svs_revoke_reason: keyCompromise
+  roles:
+    - role: common
+  tasks:
+    - name: Revoke | Validate request
+      ansible.builtin.assert:
+        that:
+          - svs_revoke_name is defined
+          - svs_revoke_name is match('^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$')
+          - svs_revoke_reason in ['unspecified', 'keyCompromise', 'affiliationChanged', 'superseded', 'cessationOfOperation', 'certificateHold']
+        fail_msg: "Usage: -e svs_revoke_name=<identity> [-e svs_revoke_reason=keyCompromise]"
+        quiet: true
+
+    - name: Revoke | Revoke X.509, SSH and WireGuard credentials (verified by the framework)
+      ansible.builtin.command:
+        argv: >-
+          {{ [svs_install_dir ~ '/bin/configure.sh', '--revoke-client', svs_revoke_name, '--reason', svs_revoke_reason, '--yes']
+             + (['--dry-run'] if ansible_check_mode else []) }}
+      environment: "{{ svs_environment }}"
+      check_mode: false
+      register: svs_revoke_result
+      changed_when: svs_revoke_result.stdout is search('\[OK\]')
+
+    - name: Revoke | Result
+      ansible.builtin.debug:
+        msg: "{{ svs_revoke_result.stdout_lines | select('search', '^\\[(OK|WARN|FAIL)\\]') | list }}"
+
+    - name: Revoke | Fetch the CRL bundle (public)
+      ansible.builtin.fetch:
+        src: "{{ svs_state_dir }}/pki/crl-bundle.pem"
+        dest: "{{ playbook_dir }}/../bundles/crl-bundle.pem"
+        flat: true
+      when: not ansible_check_mode
+
+- name: Distribute the CRL to servers without the PKI
+  hosts: "vpn_servers:!pki"
+  become: true
+  tasks:
+    - name: Revoke | Install the CRL bundle
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../bundles/crl-bundle.pem"
+        dest: "{{ svs_state_dir | default('/var/lib/stunnel-vpn-ssh') }}/pki/crl-bundle.pem"
+        owner: root
+        group: root
+        mode: "0644"

@@ -1,0 +1,4 @@
+---
+# roles/firewall/defaults/main.yml
+# Site configuration written to /etc/stunnel-vpn-ssh/firewall.conf (KEY=value; see config/firewall.conf in the framework)
+svs_firewall_config: {}
