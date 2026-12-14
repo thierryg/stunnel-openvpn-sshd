@@ -27,11 +27,11 @@ unit: ## bats unit tests (container, unprivileged)
 accesstrail: ## pytest of the access engine (container)
 	tests/run-in-container.sh -- python3 -m pytest -q tests/accesstrail
 
-integration: ## Integration tests (container as root, private network namespace)
-	tests/run-in-container.sh --root --privileged-net -- bats -r tests/integration
+integration: ## Integration tests (container as root; network namespaces allowed, see run-in-container.sh)
+	tests/run-in-container.sh --root --netns -- bats -r tests/integration
 
 iac: ## Ansible lint/syntax + Salt render tests (container)
-	tests/run-in-container.sh -- bash tests/iac/run.sh
+	tests/run-in-container.sh --root -- bash tests/iac/run.sh
 
 distributions: ## Detection and package-mapping matrix in real distribution images
 	tests/distributions/run-matrix.sh

@@ -1,5 +1,5 @@
 # Mullvad udp-over-tcp — pinned source and verified build (Architecture B adapter).
-# Rebuild: third_party/udp-over-tcp/build.sh   (disposable container, binaries in ./bin, gitignored)
+# Rebuild: third_party/udp-over-tcp/build.sh   (Dockerfile in this directory; binaries in ./bin, gitignored)
 # Install-time verification: the wireguard module refuses Architecture B unless the
 # installed binaries match the hashes below (or a locally rebuilt manifest the operator approved).
 UOT_REPO=https://github.com/mullvad/udp-over-tcp

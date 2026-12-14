@@ -5,6 +5,12 @@
 #   netns svsvpn  10.99.0.2    --veth-- 10.99.0.1    tun0      (stands for the VPN interface)
 # TCP listeners (socat) on 443 (transport) and 22 (SSH) in the container's namespace.
 
+teardown_file() {
+    # leave no compatibility table behind (empty iptables-nft tables are harmless but noisy)
+    for b in iptables-nft ip6tables-nft; do command -v "$b" >/dev/null && "$b" -F 2>/dev/null; done
+    true
+}
+
 setup_file() {
     [ "$(id -u)" -eq 0 ] || skip "requires root (container)"
     [ -f /.dockerenv ] || skip "refusing to change a firewall outside a container"
@@ -25,14 +31,16 @@ setup() {
 teardown() {
     nft delete table inet svs 2>/dev/null || true
     nft delete table ip foreign 2>/dev/null || true
-    for b in iptables iptables-legacy; do
+    # IPv4 and IPv6, both variants: leftovers would make the next test file (or the full
+    # installation test) detect iptables as the active manager instead of nftables
+    for b in iptables iptables-legacy ip6tables ip6tables-legacy; do
         command -v "$b" >/dev/null || continue
         for c in "filter INPUT SVS-INPUT" "filter FORWARD SVS-FORWARD" "nat POSTROUTING SVS-POSTROUTING"; do
             set -- $c
             while "$b" -t "$1" -D "$2" -j "$3" 2>/dev/null; do :; done
             "$b" -t "$1" -F "$3" 2>/dev/null; "$b" -t "$1" -X "$3" 2>/dev/null
         done
-        "$b" -D INPUT -s 192.0.2.99 -j ACCEPT 2>/dev/null || true
+        [[ $b == ip6* ]] || "$b" -D INPUT -s 192.0.2.99 -j ACCEPT 2>/dev/null || true
     done
     pkill -f 'socat TCP-LISTEN' 2>/dev/null || true
     ip netns del svspub 2>/dev/null; ip netns del svsvpn 2>/dev/null

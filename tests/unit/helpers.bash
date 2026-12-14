@@ -7,10 +7,14 @@ svs_setup() {
     export SVS_BACKUP_DIR="$BATS_TEST_TMPDIR/backup" SVS_LOG_DIR="$BATS_TEST_TMPDIR/logs"
     export SVS_QUIET=1 SVS_DRY_RUN=0 SVS_OP_ID="test-$BATS_TEST_NUMBER"
     unset SVS_BOOTSTRAPPED
+    # bootstrap.sh installs its own EXIT trap: keep the one bats relies on (skip, teardown)
+    local bats_exit_trap
+    bats_exit_trap=$(trap -p EXIT)
     # shellcheck source=src/core/bootstrap.sh
     source "$SVS_ROOT/src/core/bootstrap.sh"
     # bats manages errexit and traps itself
-    set +eEu; trap - ERR EXIT INT TERM
+    set +eEu; trap - ERR INT TERM
+    if [[ -n $bats_exit_trap ]]; then eval "$bats_exit_trap"; else trap - EXIT; fi
 }
 
 # refute CMD... — fail the test if CMD succeeds (a bare "! cmd" does not fail a bats test)

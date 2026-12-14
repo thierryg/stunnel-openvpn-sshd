@@ -106,10 +106,13 @@ accesstrail_preflight() {
     [[ $asn == - ]] && pc_warn "no GeoIP ASN database: network operator will not be shown" "" ""
     case "$(svc_detect_init)" in
         systemd) pc_ok "scheduler: systemd timer" ;;
-        openrc|sysvinit|runit)
-            if [[ -d $(sysroot /etc/cron.d) ]]; then pc_ok "scheduler: /etc/cron.d"
-            else pc_fail "no /etc/cron.d on this non-systemd host" "cron daemon not installed" "ls /etc/cron.d"; rc=1; fi ;;
-        *) pc_fail "no supported scheduler (init: $(svc_detect_init))" "" ""; rc=1 ;;
+        *)
+            # same rule as the certificates module: without systemd, /etc/cron.d schedules the jobs
+            if [[ -d $(sysroot /etc/cron.d) ]]; then
+                pc_ok "scheduler: /etc/cron.d (init: $(svc_detect_init))"
+                pgrep -x 'cron|crond|cronie|busybox' >/dev/null 2>&1 \
+                    || pc_warn "no cron daemon running: collection will not run until it is started" "" "pgrep -a cron"
+            else pc_fail "no systemd and no /etc/cron.d" "cron daemon not installed" "install cron (or cronie)"; rc=1; fi ;;
     esac
     pc_end || rc=1
     return "$rc"

@@ -8,7 +8,7 @@ admin workstation ──TLS 1.2/1.3, mutual TLS (stunnel :443)──▶ OpenVPN 
                   └──── or WireGuard (UDP) / OpenVPN (UDP) when TLS camouflage is not needed ────┘
 ```
 
-> **Project status: `0.1.0-dev` — under active development.**
+> **Project status: `0.1.0-dev` — feature complete, integration tested in containers, not production validated.**
 > Every feature below carries a status. Nothing is claimed beyond what has been
 > tested. See [PROGRESS.md](PROGRESS.md) for the detailed tracking.
 >
@@ -87,23 +87,26 @@ users, and it does not replace an EDR or SIEM. It feeds them.
 | PKI | X.509 two-tier CA (`openssl ca`), ECDSA P-384/P-256, EKU profiles, CSR signing, key-reuse refusal, CRL bundle | ✅ (real mTLS handshake test) |
 | PKI | SSH CA: user and host certificates, principals, validity, source-address, **KRL** | ✅ (real sshd test) |
 | PKI | WireGuard identities (keys, PSK, address allocation, revocation) | ✅ (unit tested) |
-| Services | stunnel (TLS 1.2+/1.3, mutual TLS, CRL), OpenVPN (TCP behind stunnel, or UDP), WireGuard | 🔜 Phase 4 |
-| Services | OpenSSH hardening via drop-in, `sshd -t`/`-T`, test of a new session, timed automatic rollback | 🔜 Phase 4 |
-| Firewall | nftables / iptables / ip6tables / firewalld / UFW backends, own namespace, never flushes foreign rules; profiles Minimal → High Security | 🟡 detection only |
-| Ops | `install`, `uninstall`, `healthcheck`, `backup` (age-encrypted), `restore`, `audit` CLIs; ncurses menus | 🟡 `status.sh`, `configure.sh`, `access.sh` done |
-| IaC | Ansible (12 roles, playbooks, Vault, check/diff mode) | 🔜 Phase 7 |
-| IaC | SaltStack (states, pillar, encrypted secrets) | 🔜 Phase 7 |
-| Audit | shellcheck, bats, pytest, ansible-lint, yamllint, OpenSCAP, lynis, nmap, ssh-audit, TLS scans | 🟡 shellcheck, bats, pytest |
+| PKI | Scheduled CRL refresh (systemd timer or cron) — an expired CRL fails closed | ✅ |
+| Services | stunnel (TLS 1.2+/1.3, mutual TLS, CRL reload without restart), OpenVPN (TCP behind stunnel, or UDP; live session kill on revocation), WireGuard (live peer add/remove) | ✅ (real tunnels in containers) |
+| Services | OpenSSH hardening via drop-in, `sshd -t`/`-T`, probe login from a new connection, immediate or timed automatic rollback, post-quantum hybrid KEX when available | ✅ (real sshd; systemd path not tested) |
+| Services | Unix administrator accounts (`svs-admins`): create, lock (sessions killed), unlock, delete (refused while credentials are valid, home archived with age) | ✅ |
+| Services | Host hardening: sysctl, optional fail2ban jail and auditd | ✅ sysctl (container); fail2ban/auditd syntax validated |
+| Firewall | nftables / iptables (nft + legacy) / firewalld / UFW backends, own objects only, never flushes foreign rules; profiles minimal → high; timed rollback unless confirmed from a new session; netns reachability probe | ✅ nftables, iptables · 🟡 firewalld/UFW (offline tools only) |
+| Ops | `install`, `uninstall`, `healthcheck`, `backup` (age/GnuPG, manifest), `restore` (verified, journaled), `audit` (lynis, ssh-audit, nmap, TLS, OpenSCAP) CLIs; dialog/whiptail menus | ✅ |
+| IaC | Ansible (12 roles, 12 playbooks, Vault, check/diff mode, critical-change gates) | ✅ lint + real run for certificates/accesstrail; other roles syntax validated |
+| IaC | SaltStack (12 states, pillar, gpg-encrypted secrets, `test=True`) | 🟡 rendered and parsed, **never executed** (no Salt in Debian 13) |
+| Audit | shellcheck, bats, pytest, ansible-lint, yamllint, OpenSCAP, lynis, nmap, ssh-audit, TLS scans | ✅ (OpenSCAP: when content is installed) |
 
 ## 3. Supported architectures
 
 | Id | Transport | Status |
 |---|---|---|
-| **A** | Client → **stunnel (TLS, TCP 443)** → OpenVPN `proto tcp-server` on `127.0.0.1:1194` → SSH on the VPN address | 🔜 recommended default |
-| **B** | WireGuard → UDP-over-TCP adapter (Mullvad `tcp2udp`/`udp2tcp`, built from source) → stunnel | 🧪 experimental, disabled — the crates.io crate of the same name is a different single-peer tool ([study](docs/networking/udp-encapsulation.md#supply-chain)) |
-| **C** | Native WireGuard (UDP 51820) | 🔜 |
-| **D** | Native OpenVPN (UDP 1194) | 🔜 |
-| **E** | No VPN: SSH restricted to management networks | 🔜 |
+| **A** | Client → **stunnel (TLS, TCP 443)** → OpenVPN `proto tcp-server` on `127.0.0.1:1194` → SSH on the VPN address | ✅ recommended default (end-to-end tunnel test) |
+| **B** | WireGuard → `udp2tcp` → stunnel mutual TLS → `tcp2udp` → WireGuard (Mullvad v0.5.0, built from the pinned GitHub commit) | 🧪 experimental, disabled by default — end-to-end test 12/12 ([study](docs/networking/udp-encapsulation.md)) |
+| **C** | Native WireGuard (UDP 51820) | ✅ (full `install.sh` chain tested) |
+| **D** | Native OpenVPN (UDP 1194) | ✅ (end-to-end tunnel test) |
+| **E** | No VPN: SSH restricted to management networks | 🟡 implemented, not integration tested |
 
 OpenVPN and WireGuard are chosen independently (`--vpn openvpn|wireguard`).
 UDP OpenVPN is never placed behind a TCP stunnel listener. WireGuard is never
@@ -198,30 +201,46 @@ cd stunnel-openvpn-sshd
 
 Each module is installed through the same safe sequence: **plan → confirmation → backup → apply → post-checks → report** (with rollback on failure).
 
-Available now:
-
 ```bash
-sudo ./bin/configure.sh --list-modules                     # what is implemented
-sudo ./bin/configure.sh --module accesstrail --plan        # show the plan, change nothing
-sudo ./bin/configure.sh --module accesstrail --dry-run     # run everything, show diffs, change nothing
-sudo ./bin/configure.sh --module accesstrail               # interactive: type "yes" to apply
-sudo ./bin/configure.sh --module accesstrail --yes         # non-interactive
-sudo ./bin/configure.sh --module accesstrail --uninstall   # journaled removal
+# 1. plan (changes nothing), 2. dry run (renders and validates everything, changes nothing)
+sudo ./bin/install.sh --mode server --vpn openvpn --enable-stunnel --public-address vpn.example.com \
+     --admin alice --admin-ssh-pubkey ~/alice.pub --plan
+sudo ./bin/install.sh --mode server --vpn openvpn --enable-stunnel --public-address vpn.example.com \
+     --admin alice --admin-ssh-pubkey ~/alice.pub --dry-run
+# 3. apply — Architecture A (keep your current SSH session open)
+sudo ./bin/install.sh --mode server --vpn openvpn --enable-stunnel --public-address vpn.example.com \
+     --admin alice --admin-ssh-pubkey ~/alice.pub
+#    the firewall waits for a confirmation from a NEW session (otherwise it rolls back):
+sudo ./bin/configure.sh --list-pending-firewall
+sudo ./bin/configure.sh --confirm-firewall <op-id>
+
+# other architectures
+sudo ./bin/install.sh --mode server --vpn wireguard --public-address 203.0.113.10 --admin alice --admin-ssh-pubkey ~/alice.pub   # C
+sudo ./bin/install.sh --mode server --vpn openvpn   --public-address 203.0.113.10 --admin alice --admin-ssh-pubkey ~/alice.pub   # D
+sudo ./bin/install.sh --mode server --vpn wireguard --enable-stunnel --allow-experimental ...                                    # B (🧪)
+
+# one module at a time
+sudo ./bin/configure.sh --list-modules
+sudo ./bin/configure.sh --module openssh --plan
+sudo ./bin/configure.sh --module firewall --dry-run
+
+# operations
+./bin/healthcheck.sh --all
+sudo ./bin/audit.sh --full
+sudo ./bin/backup.sh --encrypted --recipient age1...
+sudo ./bin/uninstall.sh --dry-run
+sudo ./ui/main-menu.sh                                                  # dialog/whiptail menus
 ```
 
-Target interface (🔜 Phases 2–4):
+Module order: certificates → users (+ administrator) → VPN (+ stunnel) → openssh →
+firewall → security → accesstrail. A failing module rolls back every file changed by the
+operation (exit 70). Full guide: [docs/installation/installation.md](docs/installation/installation.md).
+
+Non-interactive (automation): critical steps (SSH, firewall) need the operation id:
 
 ```bash
-sudo ./bin/install.sh --mode server --vpn openvpn --enable-stunnel     # Architecture A
-sudo ./bin/install.sh --mode server --vpn wireguard                    # Architecture C
-sudo ./bin/install.sh --mode client --vpn openvpn --enable-stunnel
-sudo ./bin/configure.sh --module ssh
-./bin/healthcheck.sh --all
-./bin/audit.sh --full
-sudo ./bin/backup.sh --encrypted
-sudo ./bin/restore.sh --file backup.tar.age
-sudo ./bin/uninstall.sh --dry-run
-sudo ./ui/main-menu.sh                                                  # ncurses UI
+export SVS_OP_ID=$(date -u +%Y%m%dT%H%M%SZ)-install SVS_CONFIRM_CRITICAL=$SVS_OP_ID
+sudo -E ./bin/install.sh ... --yes
 ```
 
 ### 5.4 Where things go
@@ -239,20 +258,23 @@ Private keys and CA material are **never** stored in the Git repository ([.gitig
 ### 5.5 Rollback
 
 ```bash
-sudo ls /var/backups/stunnel-vpn-ssh/                       # one directory per operation id
-sudo bash -c 'source src/core/bootstrap.sh; bk_rollback <op-id>'
+sudo ./bin/restore.sh --list-operations                     # one journal per operation id
+sudo ./bin/restore.sh --rollback <op-id> --dry-run
+sudo ./bin/restore.sh --rollback <op-id>                    # SSH/firewall files: critical confirmation
 ```
 
-`restore.sh --rollback <op-id>` will wrap this (🔜).
+Backups of every changed file are also kept as plain copies in
+`/var/backups/stunnel-vpn-ssh/<op-id>/files/` (console recovery).
 
 ## 6. User and identity management
 
 | Operation | Status |
 |---|---|
 | Create credentials (X.509, WireGuard, SSH certificate) | ✅ tested |
-| Revoke every credential of a user, with verification | ✅ tested (CRL/KRL); live application to running services arrives with the service modules (Phase 4) |
+| Revoke every credential of a user, applied live (stunnel CRL reload, OpenVPN session kill, WireGuard peer removal, SSH KRL reload) | ✅ tested |
+| Export a client profile bundle (`.ovpn`, stunnel client files, `wg-*.conf`, all 0600) | ✅ tested |
 | List certificates, SSH certificates, WireGuard peers | ✅ |
-| Unix accounts (create, lock, delete) | 🔜 Phase 4 (`users` module, [design](modules/users/DESIGN.md)) |
+| Unix accounts (create, lock, unlock, delete) | ✅ tested ([docs/administration/users.md](docs/administration/users.md)) |
 
 Initialize the authorities once:
 
@@ -270,7 +292,7 @@ One administrator usually holds several credentials. Each is tracked separately:
 | X.509 client certificate (stunnel + OpenVPN, EKU `clientAuth`) | issuing CA (`openssl ca`) | 365 days (`PKI_CLIENT_DAYS`) | **CRL bundle** (issuing + root CRL, checked at every level) |
 | SSH user certificate | SSH user CA (key ID `user@host`, principals, optional `source-address`) | short (default `+8h`) | **KRL**: serials **and** public keys; a revoked key can never be signed again |
 | WireGuard peer key (not a certificate) | generated here or supplied by the peer, with a PSK | until revoked | **peer removal**; the secrets are destroyed and an audit copy kept |
-| Unix account | `users` module | — | lock + expiry, then deletion (🔜) |
+| Unix account (`svs-admins`) | `users` module | — | lock (sessions killed) + expiry, then deletion |
 
 Private keys should stay on the client. Provide only the public part with
 `--csr`, `--wg-pubkey` or `--ssh-pubkey`. Without one, the key is generated on
@@ -311,22 +333,32 @@ checked with an `[OK]`/`[FAIL]` line:
 - **X.509:** `openssl ca -revoke` and a regenerated CRL bundle. A real TLS handshake with the revoked certificate is refused, as shown by the tests.
 - **SSH:** the serials and public keys go into the KRL. A real `sshd` refuses the next login, as shown by the tests.
 - **WireGuard:** the peer is removed from the registry and its PSK and private key are destroyed.
-- **Running services:** stunnel and OpenVPN reload the CRL, active OpenVPN sessions are killed, `wg set … remove` drops the peer. This is applied by the service modules (🔜 Phase 4). Until then the revocation report shows an explicit `[WARN] … not applied to running services`.
+- **Running services:** stunnel reloads the CRL (reload, not restart), OpenVPN reloads it and kills the client's sessions (`client-kill … HALT`), the WireGuard peer is removed from the live interface, sshd reloads the KRL. If a service module is not installed, the report shows an explicit `[WARN] … not applied to running services`.
+- **Open SSH sessions** survive a KRL revocation: use `--lock-user` to terminate them.
 
 > Deleting a certificate file is **not** revocation: an issued certificate
 > stays valid until it expires unless it is in the CRL/KRL.
 
-The CRL has a limited validity (`PKI_CRL_DAYS`, 30 days). Refresh it with
-`configure.sh --refresh-crl`; the service modules will schedule this. The
-root key can be moved offline with `pki_root_offline`.
+The CRL has a limited validity (`PKI_CRL_DAYS`, 30 days) and services fail closed when
+it expires: the certificates module schedules a daily `configure.sh --refresh-crl`
+(systemd timer, or cron without systemd). The root key can be moved offline with
+`pki_root_offline` ([docs/certificates/pki.md](docs/certificates/pki.md)).
 
-### 6.4 Delete a user (🔜 Phase 4)
+### 6.4 Unix accounts: create, lock, delete
 
-Deletion runs **only after** revocation:
-1. The account is locked and expired (`usermod -L`, `chage -E 0`).
-2. Every credential is revoked, as in §6.3.
-3. The home directory is archived (encrypted), then the account is deleted.
-4. Certificates stay in the PKI index as *revoked*, and access records stay until the retention period ends.
+```bash
+sudo ./bin/configure.sh --create-user alice --ssh-pubkey alice_ed25519.pub --client-host laptop-01
+sudo ./bin/configure.sh --lock-user alice      # lock + expire, running sessions killed (confirmation)
+sudo ./bin/configure.sh --unlock-user alice
+sudo ./bin/configure.sh --revoke-client alice --reason cessationOfOperation
+sudo ./bin/configure.sh --delete-user alice    # critical confirmation (operation id)
+sudo ./bin/configure.sh --list-users
+```
+
+Deletion is **refused while any credential of the user is still valid**: revoke first.
+Then the home directory is archived (age-encrypted when recipients are configured) and the
+account is removed. Certificates stay in the PKI index as *revoked*, and access records stay
+until the retention period ends. Details: [docs/administration/users.md](docs/administration/users.md).
 
 Certificate-only accounts are created with the password field `*`, not `!`:
 OpenSSH refuses "locked" accounts even with a valid certificate. The tests
@@ -367,74 +399,47 @@ Alerts go to syslog (`auth.warning`) and to `alerts.jsonl` for SIEM tools (Wazuh
 
 ## 8. Infrastructure as Code: Ansible
 
-> 🔜 **Phase 7.** The layout is fixed; the content is not written yet.
+✅ lint clean (ansible-lint `production` profile, yamllint), 12/12 playbooks pass
+`--syntax-check`, real run in a container for the certificates and accesstrail roles (9/9
+tests: check mode changes nothing, idempotence `changed=0`, identities, critical gates).
+The other roles call the same `configure.sh` interface but were not run against their modules.
+Guide: [docs/ansible/README.md](docs/ansible/README.md).
 
-The Ansible deployment applies the **same templates and the same safety
-rules** as the Bash framework (same Jinja2-equivalent configuration, same
-post-checks), so a host can be managed either way.
-
-```
-ansible/
-├── inventory/          production.yml, staging.yml (no secret in inventories)
-├── group_vars/         all.yml, vpn_servers.yml, …  (vault-encrypted secrets in vault.yml)
-├── host_vars/
-├── roles/              common, packages, firewall, pki, stunnel, openvpn, wireguard,
-│                       openssh, users, accesstrail, backup, audit          (12 roles)
-├── playbooks/          site.yml, server.yml, client.yml, pki.yml, users.yml,
-│                       revoke.yml, firewall.yml, ssh.yml, accesstrail.yml,
-│                       backup.yml, audit.yml, uninstall.yml                (12 playbooks)
-└── templates/
-```
-
-Planned usage:
+The roles **wrap the framework CLI**: the same validation, journal, post-checks and rollback
+apply whether a host is managed by hand or by Ansible.
 
 ```bash
 cd ansible
-ansible-vault create group_vars/all/vault.yml                     # secrets never in clear text
-ansible-playbook -i inventory/production.yml playbooks/site.yml --check --diff   # dry run
-ansible-playbook -i inventory/production.yml playbooks/site.yml --limit vpn01
-ansible-playbook -i inventory/production.yml playbooks/users.yml -e user=alice -e action=add
-ansible-playbook -i inventory/production.yml playbooks/revoke.yml -e user=alice
+ansible-vault create group_vars/all/vault.yml                                  # secrets never in clear text
+ansible-playbook playbooks/site.yml --check --diff                             # review: the framework runs in --dry-run
+ansible-playbook playbooks/site.yml -e svs_apply=true                          # apply (explicit opt-in)
+ansible-playbook playbooks/ssh.yml -e svs_apply=true -e svs_confirm_critical=true
+ansible-playbook playbooks/revoke.yml -e svs_apply=true -e svs_revoke_name=alice -e svs_revoke_reason=keyCompromise
+ansible-playbook playbooks/audit.yml                                           # read-only
 ```
 
-Rules:
-- Every role is idempotent and supports `--check --diff`.
-- SSH and firewall changes use `async` + a timed rollback, and confirm with a fresh connection before committing (no lockout).
-- CA private keys stay on the PKI host or in Vault. They are never distributed to managed hosts.
-- Remote changes ask for confirmation unless explicitly told otherwise.
-
-Quality gates: `ansible-lint`, `yamllint`, and Molecule scenarios in containers.
+12 roles (common, packages, firewall, pki, stunnel, openvpn, wireguard, openssh, users,
+accesstrail, backup, audit) and 12 playbooks (site, server, client, pki, users, revoke,
+firewall, ssh, accesstrail, backup, audit, uninstall). Nothing changes without
+`svs_apply=true`; SSH and firewall also need `svs_confirm_critical=true`; private keys move
+only with `no_log`.
 
 ## 9. Infrastructure as Code: SaltStack
 
-> 🔜 **Phase 7.** The layout is fixed; the content is not written yet.
-
-```
-saltstack/
-├── salt/
-│   ├── top.sls
-│   └── svs/            init.sls, packages.sls, firewall.sls, pki.sls, stunnel.sls,
-│                       openvpn.sls, wireguard.sls, openssh.sls, users.sls,
-│                       accesstrail.sls, backup.sls, audit.sls
-└── pillar/
-    ├── top.sls
-    └── svs/            defaults.sls, users.sls, secrets.sls (GPG-renderer encrypted)
-```
-
-Planned usage:
+🟡 **Rendered and parsed, never executed**: Salt is not packaged in Debian 13, so `salt-call`
+has not run. A render harness checks 43 files in 3 scenarios and scans 144 files for secrets.
+Guide: [docs/saltstack/README.md](docs/saltstack/README.md).
 
 ```bash
-salt 'vpn*' state.apply svs test=True          # dry run with changes shown
-salt 'vpn*' state.apply svs
-salt 'vpn01' state.apply svs.users pillar='{"svs": {"user": "alice", "action": "revoke"}}'
-salt-call --local state.apply svs test=True    # masterless
+salt 'vpn01*' state.apply test=True                                            # review (framework --dry-run)
+salt 'vpn01*' state.apply
+salt 'vpn01*' state.apply svs.openssh pillar='{"svs": {"confirm_critical": true}}'
+salt-call --local state.apply test=True                                        # masterless
 ```
 
-Rules:
-- Secrets live in pillar and are encrypted with the `gpg` renderer. Plain-text secrets in pillar or state files are rejected by CI.
-- States use `onchanges`/`watch` so that only real changes reload services.
-- Post-checks run as `cmd.run` states with `unless`/`onlyif` guards.
-- SSH and firewall states use the same timed-rollback mechanism as the Bash framework.
+12 states under `salt/svs/`, pillar with `secrets.sls` encrypted by the `gpg` renderer
+(`secrets.sls.example` shows the format). Critical modules without confirmation, invalid
+values and unsupported OS families produce explicit failed states.
 
 ## 10. Safety model
 
@@ -450,7 +455,8 @@ Rules:
 - **Secrets:** never in Git, logs, command-line arguments or inventories. Files are 0600 and logs are redacted.
 - **Non-interactive mode never bypasses security confirmations.** `--yes` covers ordinary changes. Lockout-prone changes also require the operation id.
 
-Reporting a vulnerability: see `SECURITY.md` (🔜 Phase 10).
+Reporting a vulnerability: see [SECURITY.md](SECURITY.md). Attack scenarios and the tests
+that cover them: [docs/security/threat-model.md](docs/security/threat-model.md).
 
 ## 11. Repository layout
 
@@ -462,9 +468,13 @@ ui/             ncurses menus (dialog / whiptail)
 config/         defaults (*.conf, data only) and per-distribution package mapping
 templates/      service, unit and fragment templates ({{VAR}} placeholders)
 pki/            PKI configuration (openssl.cnf profiles) — never private keys
+third_party/    udp-over-tcp: pinned MANIFEST, Dockerfile and build.sh (binaries never committed)
 ansible/        Ansible inventory, roles, playbooks
 saltstack/      Salt states and pillar
-tests/          unit (bats), accesstrail (pytest), integration (root, container only), container/
+tests/          unit (bats), accesstrail (pytest), integration (container only), iac, distributions,
+                container/Dockerfile (test image)
+.github/        CI workflow (lint + containerized tests)
+Makefile        developer entry points (make help)
 docs/           architecture, networking, monitoring, security, installation, …
 examples/       sample configurations
 logs/           runtime logs and reports (ignored by Git)
@@ -492,6 +502,16 @@ shellcheck -x bin/*.sh src/*/*.sh modules/*/module.sh
 | [docs/architecture/threat-model.md](docs/architecture/threat-model.md) | assets, adversaries, STRIDE |
 | [docs/networking/udp-encapsulation.md](docs/networking/udp-encapsulation.md) | WireGuard over TLS options and limits |
 | [docs/monitoring/access-traceability.md](docs/monitoring/access-traceability.md) | traceability, GeoIP, alerts, map, privacy |
-| [PROGRESS.md](PROGRESS.md) | phase-by-phase status |
+| [docs/security/threat-model.md](docs/security/threat-model.md) | attack scenarios → control → test |
+| [docs/security/hardening.md](docs/security/hardening.md), [docs/security/firewall.md](docs/security/firewall.md) | host hardening, firewall safety |
+| [docs/networking/tls-encapsulation.md](docs/networking/tls-encapsulation.md), [openvpn.md](docs/networking/openvpn.md), [wireguard.md](docs/networking/wireguard.md), [firewall-profiles.md](docs/networking/firewall-profiles.md) | transports and firewall profiles |
+| [docs/certificates/pki.md](docs/certificates/pki.md) | PKI, SSH CA, WireGuard identities, CRL operations |
+| [docs/administration/](docs/administration/) | client profiles, SSH, users |
+| [docs/installation/installation.md](docs/installation/installation.md), [supported-distributions.md](docs/installation/supported-distributions.md) | installation guide, distribution matrix |
+| [docs/troubleshooting/troubleshooting.md](docs/troubleshooting/troubleshooting.md) | exit codes, known problems, lockout recovery |
+| [docs/testing/testing.md](docs/testing/testing.md) | test suites, privileges, coverage gaps |
+| [docs/ansible/README.md](docs/ansible/README.md), [docs/saltstack/README.md](docs/saltstack/README.md) | IaC |
+| [SECURITY.md](SECURITY.md), [CHANGELOG.md](CHANGELOG.md) | security policy, changes |
+| [PROGRESS.md](PROGRESS.md) | phase-by-phase status and final regression |
 
-License: to be defined (Phase 10).
+License: [MIT](LICENSE). Third-party: Mullvad `udp-over-tcp` (MIT OR Apache-2.0), built from source, not redistributed.

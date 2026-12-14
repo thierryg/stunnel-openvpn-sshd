@@ -2,7 +2,7 @@
 # tests/iac/run.sh — IaC checks. Must run INSIDE the disposable test container:
 #   tests/run-in-container.sh --root -- tests/iac/run.sh
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 [ -f /.dockerenv ] || { echo "refusing: run inside the test container (tests/run-in-container.sh --root)" >&2; exit 64; }
 rc=0
 step() { echo "== $*"; }

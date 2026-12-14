@@ -23,6 +23,19 @@ versioning: [SemVer](https://semver.org/).
 - Documentation: architecture, ADRs, threat model, networking, PKI, administration,
   installation, troubleshooting, testing.
 
+- `install.sh` persists the architecture in `/etc/stunnel-vpn-ssh/install.conf`, creates the
+  administrator (`--admin`) before SSH hardening; `configure.sh --confirm-firewall` /
+  `--list-pending-firewall`, `--unlock-user`; daily CRL refresh (systemd timer or cron).
+- Architecture B adapter: reproducible build of Mullvad `udp-over-tcp` v0.5.0
+  (`third_party/udp-over-tcp/Dockerfile`, pinned commit, Cargo.lock and binary hashes).
+
+### Fixed
+- PKI: the active-certificate check silently failed (awk variable named `exp`, rejected by
+  mawk), and the CN was mis-extracted when the CA policy reorders the subject.
+- Access trail: stunnel 5.74 refusals keep the specific reason ("certificate revoked") and the
+  refused CN instead of the generic OpenSSL error.
+- Dry-run diffs no longer print the content of secret files.
+
 ### Security
 - Architecture B (WireGuard over stunnel through Mullvad `udp-over-tcp`) is experimental and
   disabled by default.

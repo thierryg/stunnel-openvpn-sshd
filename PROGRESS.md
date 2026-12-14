@@ -1,34 +1,43 @@
 # Progress — STUNNEL-VPN-SSH
 
-Status levels: **Implemented** (code exists) → **Syntax validated** (shellcheck/py_compile/
-linters) → **Integration tested** (disposable container) → **Production validated** (real host).
+Status levels: **Implemented** (code exists) → **Syntax validated** (shellcheck, linters, the
+real tool's checker) → **Integration tested** (disposable containers) → **Production validated**
+(real host — none yet).
 
 | Phase | Area | Status | Evidence |
 |---|---|---|---|
 | 1 | Architecture, ADR-001…011, network flows, trust boundaries, threat model, UDP encapsulation study | Done | `docs/architecture/`, `docs/networking/` |
-| 2 | Core: bootstrap, logging + redaction, validation, config loader (no `source`), eval-free templates, change journal + rollback, confirmations, OS detection (20 distros, fixtures), package / init / firewall detection, system inspection | Integration tested | `tests/unit` — 42 bats tests |
-| 2 | CLIs: `status.sh`, `configure.sh --module`, `access.sh` | Integration tested | `tests/integration` |
-| 2 | CLIs: `install.sh`, `uninstall.sh`, `healthcheck.sh`, `backup.sh`, `restore.sh`, `audit.sh`; ncurses UI | Not started | |
-| 3 | **PKI**: X.509 two-tier CA (openssl ca), CSR signing, key-reuse refusal, CRL bundle; SSH user/host CA + KRL; WireGuard identities; create/revoke/list via configure.sh | Integration tested (container): real mTLS handshake refused after revocation; real sshd accepts certificate then refuses after KRL | `tests/unit/test_pki.bats`, `test_sshca_wg.bats`, `tests/integration/test_sshca_sshd.bats` |
-| — | **accesstrail** (who / when / from where / client host & OS, search, alerts, GeoIP map, live dashboard) | Integration tested (Debian 13 container); not production validated | `tests/accesstrail` — 28 pytest; `tests/integration/test_accesstrail_install.bats` — 5 tests |
-| 4 | Modules stunnel, OpenVPN, WireGuard, OpenSSH, users, security | Not started | OpenVPN accesstrail fragments ready in `templates/openvpn/` |
-| 5 | Firewall backends and profiles | Detection only | `src/firewall/fw.sh` |
-| 6 | Architecture A/C integration in containers | Not started | |
-| 7 | Ansible, SaltStack | Not started | |
-| 8 | Test matrix across distributions | Unit fixtures only | |
-| 9–10 | Remaining docs, Makefile, README, SECURITY.md, CHANGELOG, LICENSE, final audit | Not started | |
+| 2 | Core: bootstrap, logging + redaction, validation, config (never sourced), templates, change journal + rollback, confirmations, OS/package/init/firewall detection, inspection, installed-module state | Integration tested | `tests/unit` |
+| 2 | CLIs: `install.sh`, `configure.sh`, `status.sh`, `healthcheck.sh`, `audit.sh`, `backup.sh`, `restore.sh`, `uninstall.sh`, `access.sh`; dialog/whiptail menus | Integration tested | `test_install_full.bats`, `test_lifecycle_cli.bats` |
+| 3 | PKI (two-tier X.509, CSR policy, key-reuse refusal, CRL bundle, daily CRL refresh), SSH CA + KRL, WireGuard identities | Integration tested | `test_pki.bats`, `test_sshca_wg.bats`, `test_sshca_sshd.bats`, `test_certificates_module.bats` |
+| — | accesstrail (who / when / where / client, search, alerts, GeoIP map, dashboard) | Integration tested | `tests/accesstrail`, `test_accesstrail_install.bats` |
+| 4 | stunnel, OpenVPN (A, D) | Integration tested (real tunnels, live revocation) | `test_arch_a_stunnel_openvpn.bats`, `test_arch_d_openvpn_udp.bats` |
+| 4 | WireGuard (C), OpenSSH anti-lockout, users, security | Integration tested (systemd paths: syntax only) | `test_arch_c_wireguard.bats`, `test_openssh_antilockout.bats`, `test_users_lifecycle.bats` |
+| 4 | Architecture B — WireGuard over stunnel (Mullvad v0.5.0, reproducible Dockerfile build) | Integration tested, **experimental, disabled by default** | `tests/integration/wireguard-over-stunnel/run.sh` |
+| 5 | Firewall: nftables, iptables (nft + legacy), firewalld, UFW; profiles; timed rollback | Integration tested (nftables, iptables); firewalld/UFW with offline tools only | `test_firewall_apply.bats`, `test_firewall_offline.bats` |
+| 6 | Full orchestration (`install.sh`, Architecture C, every module) | Integration tested | `test_install_full.bats` |
+| 7 | Ansible (12 roles, 12 playbooks) | Lint + syntax; real run for certificates/accesstrail | `tests/iac` |
+| 7 | SaltStack (12 states, pillar, gpg secrets) | Rendered and parsed only — **never executed** | `tests/iac/salt_render.py` |
+| 8 | Distribution matrix: detection + package mapping in 14 official images | Done (full install on Debian 13 only) | `tests/distributions/matrix.md` |
+| 9–10 | Docs, Makefile, SECURITY.md, CHANGELOG, LICENSE (MIT), CI | Done | `docs/`, root files, `.github/workflows/ci.yml` |
 
-## Open decisions
+## Final regression (2026-12-14, containers)
 
-- **Architecture B (WireGuard over TLS)**: experimental and disabled. The crates.io crate
-  `udp-over-tcp` turned out to be a different single-peer tool (jonhoo), unsuitable for a
-  multi-client server (built, not executed, container removed). Mullvad's `tcp2udp`/`udp2tcp`
-  must be built from github.com/mullvad/udp-over-tcp at a pinned tag: needs the owner's approval.
+| Suite | Result |
+|---|---|
+| shellcheck (every shell script), Python syntax | clean |
+| Unit tests (bats) | 138/138 |
+| Access engine (pytest) | 29/29 |
+| Integration (bats, root, `--netns`) | 67/67, 0 skipped |
+| IaC (yamllint, ansible-lint, syntax, real Ansible run, Salt render) | yamllint + ansible-lint (production, 0 failure) + syntax 12/12 + Salt render (43 files) + real Ansible run 9/9 |
+| Architecture B end to end | 12/12 |
+| Distribution matrix | 14/14 images as expected |
 
-## How to run the tests
+## Known gaps
 
-```bash
-tests/run-in-container.sh -- bats -r tests/unit
-tests/run-in-container.sh -- python3 -m pytest -q tests/accesstrail
-tests/run-in-container.sh --root -- bats tests/integration    # writes /etc, /var inside the container only
-```
+- systemd unit paths (reload, timers, `systemd-run` rollback) not integration tested
+  (containers without systemd); firewalld/UFW not tested as running daemons.
+- Full installation tested on Debian 13 only; Architecture E not integration tested.
+- SaltStack never executed; Ansible roles other than certificates/accesstrail not run.
+- Architecture B performance under packet loss not characterized.
+- No production validation.

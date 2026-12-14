@@ -41,4 +41,12 @@ if ((show_services)); then
             printf '  '; svc_status "$s"
         done
     fi
+    mapfile -t _installed < <(state_installed_modules)
+    if ((${#_installed[@]})); then
+        echo "=== Installed modules"
+        for m in "${_installed[@]}"; do
+            module_available "$m" || continue
+            echo "-- $m"; module_call "$m" status 2>/dev/null || echo "  (status unavailable)"
+        done
+    fi
 fi

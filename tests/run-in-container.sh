@@ -4,6 +4,9 @@
 # Usage: tests/run-in-container.sh [--root] [--privileged-net] -- <command...>
 #   default user: unprivileged "tester"; --root runs as root inside the container;
 #   --privileged-net adds NET_ADMIN/NET_RAW and /dev/net/tun for network tests.
+#   --netns additionally allows network namespaces inside the container (CAP_SYS_ADMIN,
+#     AppArmor and masked system paths relaxed). Opt-in only: a test running with it must
+#     write namespaced settings only (net.*), never host-global sysctls.
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${SVS_TEST_IMAGE:-svs-test:trixie}"
@@ -12,6 +15,8 @@ while (($#)); do
     case "$1" in
         --root) user=root ;;
         --privileged-net) extra+=(--cap-add NET_ADMIN --cap-add NET_RAW --device /dev/net/tun) ;;
+        --netns) extra+=(--cap-add NET_ADMIN --cap-add NET_RAW --device /dev/net/tun --cap-add SYS_ADMIN
+                         --security-opt apparmor=unconfined --security-opt systempaths=unconfined) ;;
         --) shift; break ;;
         *) echo "unknown option $1" >&2; exit 64 ;;
     esac

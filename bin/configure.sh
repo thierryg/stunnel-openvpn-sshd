@@ -12,6 +12,7 @@
 #        configure.sh --export-client NAME --out DIR       client profile bundle (0600 files)
 #        configure.sh --create-user NAME [--ssh-pubkey FILE]   Unix admin account (svs-admins)
 #        configure.sh --lock-user NAME | --unlock-user NAME | --delete-user NAME | --list-users
+#        configure.sh --list-pending-firewall | --confirm-firewall OP_ID   (from a NEW session)
 #   --module NAME   module to configure (see --list-modules)
 #   --plan          print the plan and exit (no change)
 #   --dry-run       run every step without changing the system (diffs are shown)
@@ -29,7 +30,7 @@ SVS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$SVS_ROOT/src/core/bootstrap.sh"
 log_context configure
 
-usage() { sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; }
 
 module="" plan_only=0 uninstall=0 id_action="" id_name="" reason=unspecified id_opts=() out_dir=""
 while (($#)); do
@@ -48,6 +49,14 @@ while (($#)); do
         --create-client|--revoke-client)
             id_action="${1#--}" id_name="${2:-}"; shift ;;
         --list-certificates|--refresh-crl|--list-users) id_action="${1#--}" ;;
+        --list-pending-firewall)
+            module_load firewall; fw_pending; exit $? ;;
+        --confirm-firewall)
+            require_root
+            [[ ${2:-} =~ ^[A-Za-z0-9T:._-]+$ ]] || { log_error "--confirm-firewall OP_ID"; exit "$SVS_E_USAGE"; }
+            module_load firewall
+            if declare -F firewall_confirm >/dev/null; then firewall_confirm "$2"; else fw_confirm "$2"; fi
+            exit $? ;;
         --export-client|--create-user|--lock-user|--unlock-user|--delete-user) id_action="${1#--}" id_name="${2:-}"; shift ;;
         --out) out_dir="${2:-}"; shift ;;
         --reason) reason="${2:-}"; shift ;;

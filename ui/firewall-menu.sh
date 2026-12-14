@@ -11,6 +11,12 @@ handle() {
         plan) ui_run "Firewall plan" "$B/configure.sh" --module firewall --plan ;;
         apply) ui_need_root && ui_run "Firewall" "$B/configure.sh" --module firewall ;;
         status) ui_run "Firewall health" "$B/healthcheck.sh" --module firewall ;;
+        pending) ui_run "Pending firewall changes" "$B/configure.sh" --list-pending-firewall ;;
+        confirm)
+            ui_need_root || return 0
+            ui_msg "Confirm" "Confirm only from a NEW connection that proves access still works; otherwise the change is rolled back automatically."
+            v=$(ui_input "Confirm" "Operation id of the pending firewall change" "") || return 0
+            ui_run "Confirm firewall change" "$B/configure.sh" --confirm-firewall "$v" ;;
         rollback)
             ui_need_root || return 0
             v=$(ui_input "Rollback" "Operation id to roll back (see restore.sh --list-operations)" "") || return 0
@@ -22,4 +28,6 @@ ui_loop "Firewall" "Firewall profile (one manager only, automatic rollback)" han
     plan "Show the firewall plan" \
     apply "Apply the firewall profile" \
     status "Firewall health" \
+    pending "List pending changes (awaiting confirmation)" \
+    confirm "Confirm a pending change" \
     rollback "Roll back an operation"
